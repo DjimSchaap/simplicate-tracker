@@ -1,0 +1,53 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Windows.Forms;
+
+[assembly: System.Reflection.AssemblyTitle("Simplicate Time Tracker")]
+[assembly: System.Reflection.AssemblyDescription("Windows tray time tracker for Simplicate")]
+[assembly: System.Reflection.AssemblyProduct("Simplicate Time Tracker")]
+[assembly: System.Reflection.AssemblyVersion("1.0.4.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.4.0")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+
+namespace SimplicateTracker
+{
+    internal static class Program
+    {
+        [STAThread]
+        private static void Main()
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            bool firstInstance;
+            using (var instance = new Mutex(true, @"Local\Simplicate.TimeTracker.App", out firstInstance))
+            {
+                if (!firstInstance)
+                {
+                    MessageBox.Show("Open the running time tracker from the Windows notification area.",
+                        "Simplicate Time Tracker", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                try
+                {
+                    string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SimplicateTimeTracker");
+                    var store = new TrackerStore(directory);
+                    TrackerState state = store.Load();
+                    using (var form = new MainForm(store, state))
+                        Application.Run(form);
+                }
+                catch (Exception error)
+                {
+                    MessageBox.Show("The time tracker could not open. " + error.Message,
+                        "Simplicate Time Tracker", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                finally
+                {
+                    instance.ReleaseMutex();
+                }
+            }
+        }
+    }
+}

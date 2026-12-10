@@ -1,0 +1,27 @@
+SIMPLICATE TIME TRACKER
+
+1. Open SimplicateTimeTracker.exe on Windows 10 or 11 with .NET Framework 4.8.
+2. Open Settings. Enter your Simplicate workspace, API key and API secret.
+   Choose your own employee from Find employees, or enter your employee ID.
+   The key belongs to a Simplicate user and needs project and hours access.
+3. Pick a project and its service and hour type. Describe your work and press Start.
+   Close the window to keep the timer running in the Windows notification area.
+   Click the tray icon to reopen it, or use Stop and save from its right-click menu.
+4. In Daily overview, select an entry and choose Edit entry to correct its start time,
+   end time, or description. Enter both times in 24-hour HH:mm format. Use 00:00 to
+   end at midnight. The tracker calculates the duration. Locked entries stay locked.
+5. If a save fails, select the local entry on its work date. Use Edit entry to correct
+   its times or description, then Sync entry. Use Check save when the app
+   could not tell whether the previous request reached Simplicate.
+
+The timer logs start and end times in Amsterdam and splits sessions that cross
+midnight. Time is recorded in whole minutes. If a clock change makes the elapsed
+time and wall-clock range disagree, the tracker logs the duration for that date.
+Connection settings and pending records stay in encrypted, Windows-user-scoped
+storage in %LOCALAPPDATA%\SimplicateTimeTracker.
+
+Simplicate API key help
+https://support.simplicate.nl/en/articles/6693108-creating-and-deleting-an-api-key
+
+Build from source
+Run Build.ps1 on Windows with .NET Framework 4.8. No third-party packages are needed.
