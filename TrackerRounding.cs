@@ -33,10 +33,7 @@ namespace SimplicateTracker
             }
 
             var occupied = OtherRanges(entry, blockers).ToList();
-            Range closest = GridRanges(original)
-                .Where(candidate => !occupied.Any(blocker => Intersects(candidate, blocker)))
-                .OrderBy(candidate => Movement(original, candidate))
-                .FirstOrDefault();
+            Range closest = ClosestAvailableRange(original, occupied);
             if (closest != null)
             {
                 return closest.Start == original.Start && closest.End == original.End
@@ -55,16 +52,49 @@ namespace SimplicateTracker
         internal static List<RoundingChange> PlanDay(IEnumerable<HourEntry> entries)
         {
             var occupied = Ranges(entries).OrderBy(range => range.Start).ToList();
-            var adjustable = occupied.Where(range => range.Entry.IsEditable && range.Entry.Minutes > 0 &&
-                FitsWorkDate(range) && (range.Start.Ticks % GridTicks != 0 || range.End.Ticks % GridTicks != 0) &&
-                !occupied.Any(other => other != range && Intersects(range, other))).ToList();
-            if (adjustable.Count == 0)
+            var changes = RepairOverlaps(occupied);
+            var adjustable = occupied.Where(range => CanRound(range) &&
+                !occupied.Any(other => other != range && Intersects(range, other))).OrderBy(range => range.Start).ToList();
+            if (adjustable.Count != 0)
             {
-                return new List<RoundingChange>();
+                var fixedRanges = occupied.Except(adjustable).ToList();
+                changes.AddRange(SafeOrder(ChooseRanges(adjustable, fixedRanges), occupied));
             }
+            return changes;
+        }
 
-            var fixedRanges = occupied.Except(adjustable).ToList();
-            return SafeOrder(ChooseRanges(adjustable, fixedRanges), occupied);
+        private static bool CanRound(Range range)
+        {
+            return range.Entry.IsEditable && range.Entry.Minutes > 0 && FitsWorkDate(range) &&
+                (range.Start.Ticks % GridTicks != 0 || range.End.Ticks % GridTicks != 0);
+        }
+
+        private static List<RoundingChange> RepairOverlaps(List<Range> occupied)
+        {
+            var changes = new List<RoundingChange>();
+            for (int index = 0; index < occupied.Count; index++)
+            {
+                Range original = occupied[index];
+                if (!CanRound(original))
+                {
+                    continue;
+                }
+
+                var others = occupied.Where(range => range != original);
+                if (!others.Any(range => Intersects(original, range)))
+                {
+                    continue;
+                }
+
+                // A repair must clear the current calendar before any later correction is sent.
+                Range available = ClosestAvailableRange(original, others);
+                if (available != null)
+                {
+                    occupied[index] = available;
+                    changes.Add(new RoundingChange(original.Entry, CopyWithRange(available)));
+                }
+            }
+            return changes;
         }
 
         private static List<Range> ChooseRanges(List<Range> adjustable, List<Range> fixedRanges)
@@ -123,6 +153,14 @@ namespace SimplicateTracker
                 pending.RemoveAt(next);
             }
             return changes;
+        }
+
+        private static Range ClosestAvailableRange(Range original, IEnumerable<Range> occupied)
+        {
+            return GridRanges(original)
+                .Where(candidate => !occupied.Any(blocker => Intersects(candidate, blocker)))
+                .OrderBy(candidate => Movement(original, candidate))
+                .FirstOrDefault();
         }
 
         private static IEnumerable<Range> GridRanges(Range original)
@@ -188,7 +226,7 @@ namespace SimplicateTracker
             range = null;
             DateTime start;
             DateTime end;
-            if (entry == null || !entry.IsTimeDefined || !SimplicateApi.TryCalendarTimestamp(entry.StartDate, out start) ||
+            if (entry == null || entry.IsLeave || !entry.IsTimeDefined || !SimplicateApi.TryCalendarTimestamp(entry.StartDate, out start) ||
                 !SimplicateApi.TryCalendarTimestamp(entry.EndDate, out end) || start >= end)
             {
                 return false;
@@ -215,6 +253,7 @@ namespace SimplicateTracker
                 WorkDate = original.WorkDate,
                 Minutes = (int)(range.End - range.Start).TotalMinutes,
                 IsEditable = original.IsEditable,
+                IsLeave = original.IsLeave,
                 EditReason = original.EditReason,
                 IsTimeDefined = original.IsTimeDefined,
                 StartDate = range.Start.ToString(ClockFormat, Invariant),

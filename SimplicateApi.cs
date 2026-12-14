@@ -61,6 +61,7 @@ namespace SimplicateTracker
         public string Source { get; set; }
         public DateTime WorkDate { get; set; }
         public int Minutes { get; set; }
+        public bool IsLeave { get; set; }
         public bool IsEditable { get; set; }
         public string EditReason { get; set; }
         public bool IsTimeDefined { get; set; }
@@ -201,7 +202,7 @@ namespace SimplicateTracker
             string query = HoursPath + "?q[employee.id]=" + Escape(employeeId) +
                 "&q[start_date][ge]=" + Escape(SqlTimestamp(workDate.Date)) +
                 "&q[start_date][lt]=" + Escape(SqlTimestamp(workDate.Date.AddDays(1))) +
-                "&select=id,source,start_date,end_date,is_time_defined,hours,duration_in_minutes,note,employee.,project.,projectservice.,type.,locked,is_editable";
+                "&select=id,source,start_date,end_date,is_time_defined,hours,duration_in_minutes,note,employee.,project.,projectservice.,type.,leave_id,absence_id,locked,is_editable";
             var rows = await GetCollectionAsync(query).ConfigureAwait(false);
             var hours = new List<HourEntry>();
             foreach (var row in rows)
@@ -217,6 +218,9 @@ namespace SimplicateTracker
                 var project = Object(row, "project");
                 var service = Object(row, "projectservice");
                 var type = Object(row, "type");
+                string category = Text(type, "type");
+                bool isAbsence = !string.IsNullOrWhiteSpace(Value(row, "absence_id") as string) || category == "absence";
+                bool isLeave = !isAbsence && (!string.IsNullOrWhiteSpace(Value(row, "leave_id") as string) || category == "leave");
                 var editability = Object(row, "is_editable");
                 var reason = Object(editability, "reason");
                 bool isProjectHour = Text(project, "id").Length > 0 && Text(service, "id").Length > 0 && Text(type, "id").Length > 0;
@@ -240,6 +244,7 @@ namespace SimplicateTracker
                     Source = Text(row, "source"),
                     WorkDate = actualDate,
                     Minutes = Minutes(row),
+                    IsLeave = isLeave,
                     IsEditable = isEditable,
                     EditReason = !isEditable && editReason.Length == 0 ? "This entry cannot be edited in the tracker." : editReason,
                     IsTimeDefined = Flag(row, "is_time_defined"),

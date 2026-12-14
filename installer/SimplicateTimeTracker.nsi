@@ -24,6 +24,7 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Djim Schaap"
 
 !define MUI_ICON "..\Tracker.ico"
 !define MUI_UNICON "..\Tracker.ico"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\SimplicateTimeTracker.exe"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH

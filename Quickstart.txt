@@ -6,11 +6,13 @@ SIMPLICATE TIME TRACKER
 2. Open Settings. Enter your Simplicate workspace, API key and API secret.
    Choose your own employee from Find employees, or enter your employee ID.
    The key belongs to a Simplicate user and needs project and hours access.
-3. Pick a project and its service and hour type. Describe your work and press Start.
+3. Type any part of a project name or number, then pick the project and its service
+   and hour type. Describe your work and press Start.
    While it runs, you can change those fields or choose Edit start to adjust the
    timer's start date and time. The changes apply to the current session.
    Close the window to keep the timer running in the Windows notification area.
-   Click the tray icon to reopen it, or use Stop and save from its right-click menu.
+   Click the pinned taskbar icon or the tray icon to reopen the tracker. Use Stop
+   and save from the tray's right-click menu when you finish.
 4. In Daily overview, select an entry and choose Edit entry to correct its start time,
    end time, or description. Enter both times in 24-hour HH:mm format. Use 00:00 to
    end at midnight. The tracker calculates the duration. Locked entries stay locked.
@@ -20,6 +22,10 @@ SIMPLICATE TIME TRACKER
 6. Enable five-minute rounding in Settings to round new entries when they sync and
    timed corrections when they are saved. Use Round day to 5 min in Daily overview
    to round the selected day's editable entries without overlapping other entries.
+   Vacation and leave can overlap a work entry and keep their original times.
+7. The tracker checks GitHub Releases for updates when it opens and while it runs.
+   You can also choose Check for updates from its Windows tray menu. Stop your
+   timer, then choose Install update when a new release is available.
 
 The timer logs start and end times in Amsterdam and splits sessions that cross
 midnight. Time is recorded in whole minutes. If a clock change makes the elapsed

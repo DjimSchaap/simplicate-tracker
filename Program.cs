@@ -6,8 +6,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyTitle("Simplicate Time Tracker")]
 [assembly: System.Reflection.AssemblyDescription("Windows tray time tracker for Simplicate")]
 [assembly: System.Reflection.AssemblyProduct("Simplicate Time Tracker")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace SimplicateTracker
@@ -20,33 +20,41 @@ namespace SimplicateTracker
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            bool firstInstance;
-            using (var instance = new Mutex(true, @"Local\Simplicate.TimeTracker.App", out firstInstance))
+            try
             {
-                if (!firstInstance)
+                bool firstInstance;
+                // Open the signal before taking the mutex so launches during startup can queue an activation.
+                using (var activation = new WindowActivation())
+                using (var instance = new Mutex(true, @"Local\Simplicate.TimeTracker.App", out firstInstance))
                 {
-                    MessageBox.Show("Open the running time tracker from the Windows notification area.",
-                        "Simplicate Time Tracker", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
-                }
+                    if (!firstInstance)
+                    {
+                        activation.Signal();
+                        return;
+                    }
 
-                try
-                {
-                    string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SimplicateTimeTracker");
-                    var store = new TrackerStore(directory);
-                    TrackerState state = store.Load();
-                    using (var form = new MainForm(store, state))
-                        Application.Run(form);
+                    try
+                    {
+                        string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SimplicateTimeTracker");
+                        var store = new TrackerStore(directory);
+                        TrackerState state = store.Load();
+                        using (var form = new MainForm(store, state))
+                        {
+                            form.Shown += (sender, args) => activation.Listen(form, form.RestoreWindow);
+                            Application.Run(form);
+                        }
+                    }
+                    finally
+                    {
+                        activation.Dispose();
+                        instance.ReleaseMutex();
+                    }
                 }
-                catch (Exception error)
-                {
-                    MessageBox.Show("The time tracker could not open. " + error.Message,
-                        "Simplicate Time Tracker", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-                finally
-                {
-                    instance.ReleaseMutex();
-                }
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show("The time tracker could not open. " + error.Message,
+                    "Simplicate Time Tracker", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }
