@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Windows.Forms.VisualStyles;
 
@@ -134,14 +133,14 @@ namespace SimplicateTracker
                 if (args.KeyCode != Keys.Enter)
                     HandleProjectKey(sender, args);
             };
-            projectResults.MouseClick += async (sender, args) =>
+            projectResults.MouseClick += (sender, args) =>
             {
                 if (args.Button != MouseButtons.Left || !projectResults.Visible)
                     return;
 
                 int index = projectResults.IndexFromPoint(args.Location);
                 if (index >= 0 && projectResults.GetItemRectangle(index).Contains(args.Location))
-                    await CommitProjectAsync((Project)projectResults.Items[index]);
+                    CommitProject((Project)projectResults.Items[index]);
             };
             projectEditor.Leave += ProjectPickerFocusLeft;
             projectResults.Leave += ProjectPickerFocusLeft;
@@ -150,15 +149,11 @@ namespace SimplicateTracker
             Disposed += (sender, args) => Application.RemoveMessageFilter(this);
         }
 
-        private async Task LoadProjectsAsync()
+        private void LoadProjects(DateTime firstDay, DateTime lastDay)
         {
             RunningTimer running = state.ActiveTimer;
             string wanted = committedProjectId ?? (running == null ? null : running.ProjectId);
-            List<Project> result = await api.GetProjectsAsync();
-            if (running != null && !result.Any(project => project.Id == running.ProjectId))
-                result.Add(new Project { Id = running.ProjectId, Name = running.ProjectName });
-
-            projectCatalog = result.OrderBy(project => project.Name).ThenBy(project => project.Number).ToList();
+            projectCatalog = bookingCatalog.Projects(firstDay, lastDay).OrderBy(project => project.Name).ThenBy(project => project.Number).ToList();
             if (searchingProjects)
             {
                 if (projectResults.Visible)
@@ -167,6 +162,11 @@ namespace SimplicateTracker
             }
 
             Project restored = projectCatalog.FirstOrDefault(project => project.Id == wanted);
+            if (restored == null && running != null)
+            {
+                RestoreActiveBooking();
+                return;
+            }
             if (restored == null && projectCatalog.Count == 1)
                 restored = projectCatalog[0];
             SetCommittedProject(restored);
@@ -208,20 +208,20 @@ namespace SimplicateTracker
             return partial.Count == 1 ? partial[0] : null;
         }
 
-        private async Task CommitProjectAsync(Project project)
+        private void CommitProject(Project project)
         {
             if (project == null || busy)
                 return;
 
             SetCommittedProject(project);
-            UpdateAvailability();
             if (optionsProjectId != project.Id)
-                await RunAsync(() => LoadOptionsAsync(true));
+                LoadOptions(true);
             else
                 SetReadyStatus();
+            UpdateAvailability();
         }
 
-        private async Task CancelProjectSearchAsync()
+        private void CancelProjectSearch()
         {
             RunningTimer running = state.ActiveTimer;
             string restoreId = running == null ? committedProjectId : running.ProjectId;
@@ -230,12 +230,11 @@ namespace SimplicateTracker
                 RestoreActiveBooking();
             else
                 SetCommittedProject(restored);
-            UpdateAvailability();
-
             if (running == null && restored != null && optionsProjectId != restored.Id)
-                await RunAsync(() => LoadOptionsAsync());
+                LoadOptions();
             else
                 SetReadyStatus();
+            UpdateAvailability();
         }
 
         private void SetCommittedProject(Project selected)
@@ -261,6 +260,9 @@ namespace SimplicateTracker
                 return null;
 
             Project selected = projectCatalog.FirstOrDefault(project => project.Id == committedProjectId);
+            RunningTimer running = state.ActiveTimer;
+            if (selected == null && running != null && committedProjectId == running.ProjectId)
+                selected = RecordedProject(running);
             return selected != null && projects.Text == selected.ToString() ? selected : null;
         }
 
@@ -361,7 +363,7 @@ namespace SimplicateTracker
                 args.IsInputKey = true;
         }
 
-        private async void HandleProjectKey(object sender, KeyEventArgs args)
+        private void HandleProjectKey(object sender, KeyEventArgs args)
         {
             if (busy)
                 return;
@@ -370,7 +372,7 @@ namespace SimplicateTracker
             {
                 args.SuppressKeyPress = true;
                 if (searchingProjects)
-                    await CancelProjectSearchAsync();
+                    CancelProjectSearch();
                 else
                     HideProjectResults();
             }
@@ -392,7 +394,7 @@ namespace SimplicateTracker
             {
                 args.SuppressKeyPress = true;
                 var highlighted = projectResults.Visible ? projectResults.SelectedItem as Project : null;
-                await CommitProjectAsync(highlighted ?? (searchingProjects ? FindProjectForEnter(projects.Text.Trim()) : null));
+                CommitProject(highlighted ?? (searchingProjects ? FindProjectForEnter(projects.Text.Trim()) : null));
             }
         }
     }

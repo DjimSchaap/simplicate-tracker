@@ -44,6 +44,7 @@ namespace SimplicateTracker
         };
 
         private SimplicateApi api;
+        private ProjectBookingCatalog bookingCatalog;
         private List<HourEntry> remote = new List<HourEntry>();
         private DateTime? loadedDate;
         private DateTime currentDay;
@@ -406,45 +407,52 @@ namespace SimplicateTracker
         {
             try
             {
-                await LoadProjectsAsync();
+                bookingCatalog = await api.GetProjectBookingCatalogAsync(state.Settings.EmployeeId);
+                LoadBookingChoicesForCurrentDates();
             }
             catch (Exception error)
             {
+                ClearPickers();
                 if (state.ActiveTimer == null)
                     throw;
                 RestoreActiveBooking();
                 throw new InvalidOperationException(error.Message + " The timer kept its current booking.", error);
             }
-
-            await LoadOptionsAsync();
         }
 
-        private async Task LoadOptionsAsync(bool selectOnlyOption = false)
+        private void LoadBookingChoicesForCurrentDates()
+        {
+            DateTime day = TrackerClock.Today(DateTimeOffset.UtcNow);
+            RunningTimer running = state.ActiveTimer;
+            DateTime firstDay = running == null ? day : TrackerClock.Today(running.StartedAt);
+            LoadProjects(firstDay, day);
+            LoadOptions();
+        }
+
+        private void LoadOptions(bool selectOnlyOption = false)
         {
             var project = SelectedProject();
+            if (project == null || bookingCatalog == null)
+            {
+                if (!searchingProjects)
+                {
+                    options.Items.Clear();
+                    optionsProjectId = null;
+                    savedBookingOption = null;
+                }
+                SetReadyStatus();
+                return;
+            }
+
             var previous = options.SelectedItem as BookingOption;
             options.Items.Clear();
             optionsProjectId = null;
             savedBookingOption = null;
-            if (project == null || api == null)
-                return;
 
             DateTime day = TrackerClock.Today(DateTimeOffset.UtcNow);
             RunningTimer running = state.ActiveTimer;
             DateTime firstDay = running == null ? day : TrackerClock.Today(running.StartedAt);
-            SetStatus("Loading services and hour types…");
-            List<BookingOption> result;
-            try
-            {
-                result = await GetOptionsForDatesAsync(project.Id, firstDay, day);
-            }
-            catch (Exception error)
-            {
-                if (state.ActiveTimer == null)
-                    throw;
-                RestoreActiveBooking();
-                throw new InvalidOperationException(error.Message + " The timer kept its current booking.", error);
-            }
+            List<BookingOption> result = bookingCatalog.Options(project.Id, firstDay, day);
 
             bool isCurrentProject = running != null && project.Id == running.ProjectId;
             if (running != null && !isCurrentProject && result.Count == 0)
@@ -488,16 +496,6 @@ namespace SimplicateTracker
                 SetReadyStatus();
         }
 
-        private async Task<List<BookingOption>> GetOptionsForDatesAsync(string projectId, DateTime firstDay, DateTime lastDay)
-        {
-            if (firstDay == lastDay)
-                return await api.GetBookingOptionsAsync(projectId, firstDay);
-
-            // A service's registration dates form a continuous period. Check both ends of a multi-day timer.
-            var results = await Task.WhenAll(api.GetBookingOptionsAsync(projectId, firstDay), api.GetBookingOptionsAsync(projectId, lastDay));
-            return results[0].Where(first => results[1].Any(last => last.ServiceId == first.ServiceId && last.TypeId == first.TypeId)).ToList();
-        }
-
         private void RestoreActiveBooking()
         {
             RunningTimer running = state.ActiveTimer;
@@ -507,13 +505,7 @@ namespace SimplicateTracker
             updatingPickers = true;
             try
             {
-                var project = projectCatalog.FirstOrDefault(candidate => candidate.Id == running.ProjectId);
-                if (project == null)
-                {
-                    project = new Project { Id = running.ProjectId, Name = running.ProjectName };
-                    projectCatalog.Add(project);
-                    projectCatalog = projectCatalog.OrderBy(candidate => candidate.Name).ThenBy(candidate => candidate.Number).ToList();
-                }
+                var project = projectCatalog.FirstOrDefault(candidate => candidate.Id == running.ProjectId) ?? RecordedProject(running);
                 SetCommittedProject(project);
                 options.Items.Clear();
                 optionsProjectId = null;
@@ -526,6 +518,11 @@ namespace SimplicateTracker
             {
                 updatingPickers = false;
             }
+        }
+
+        private static Project RecordedProject(RunningTimer running)
+        {
+            return new Project { Id = running.ProjectId, Name = running.ProjectName };
         }
 
         private static BookingOption SavedBooking(RunningTimer running)
@@ -543,6 +540,7 @@ namespace SimplicateTracker
         private void ClearPickers()
         {
             updatingPickers = true;
+            bookingCatalog = null;
             projectCatalog.Clear();
             SetCommittedProject(null);
             options.Items.Clear();
@@ -577,7 +575,7 @@ namespace SimplicateTracker
                 settingDate = false;
             }
             if (api != null)
-                await Task.WhenAll(LoadOptionsAsync(), followToday ? LoadDayAsync() : Task.FromResult(0));
+                await Task.WhenAll(LoadProjectsAndOptionsAsync(), followToday ? LoadDayAsync() : Task.FromResult(0));
             else
                 RenderEntries();
         }
@@ -587,7 +585,7 @@ namespace SimplicateTracker
             DateTimeOffset now = DateTimeOffset.UtcNow;
             if (optionsDate != TrackerClock.Today(now))
             {
-                await LoadOptionsAsync();
+                await LoadProjectsAndOptionsAsync();
                 now = DateTimeOffset.UtcNow;
             }
             var project = SelectedProject();
@@ -658,37 +656,38 @@ namespace SimplicateTracker
             }
         }
 
-        private async Task EditStartAsync()
+        private Task EditStartAsync()
         {
             RunningTimer running = state.ActiveTimer;
             if (running == null || !CanStop())
-                return;
+                return Task.FromResult(0);
 
             DateTimeOffset startedAt;
             using (var dialog = new ActiveTimerDialog(running.StartedAt))
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK)
-                    return;
+                    return Task.FromResult(0);
                 startedAt = dialog.StartedAt;
             }
             if (startedAt == running.StartedAt)
-                return;
+                return Task.FromResult(0);
 
             DateTime previousDay = TrackerClock.Today(running.StartedAt);
             DateTime newDay = TrackerClock.Today(startedAt);
             if (newDay < previousDay)
             {
-                if (api == null)
-                    throw new InvalidOperationException("Connect to Simplicate to move the timer start to an earlier date.");
-                var result = await GetOptionsForDatesAsync(running.ProjectId, newDay, TrackerClock.Today(DateTimeOffset.UtcNow));
+                if (bookingCatalog == null)
+                    throw new InvalidOperationException("Refresh the available projects before moving the timer start to an earlier date.");
+                var result = bookingCatalog.Options(running.ProjectId, newDay, TrackerClock.Today(DateTimeOffset.UtcNow));
                 if (!result.Any(option => MatchesBooking(running, option)))
                     throw new InvalidOperationException("The timer's project and hour type cannot be used for the earlier date.");
             }
 
             ChangeActiveTimer(next => next.StartedAt = startedAt);
-            if (newDay != previousDay && api != null)
-                await LoadOptionsAsync();
+            if (newDay != previousDay && bookingCatalog != null)
+                LoadBookingChoicesForCurrentDates();
             SetStatus("Timer start updated.");
+            return Task.FromResult(0);
         }
 
         private void ChangeActiveTimer(Action<RunningTimer> editTimer)
@@ -747,6 +746,8 @@ namespace SimplicateTracker
                 throw;
             }
 
+            if (bookingCatalog != null)
+                LoadBookingChoicesForCurrentDates();
             UpdateClock();
             RenderEntries();
             if (stopped.Count == 0)
@@ -1136,13 +1137,14 @@ namespace SimplicateTracker
             bool connected = api != null;
             var project = SelectedProject();
             bool canStop = running && CanStop();
+            bool hasSelectableOptions = options.Items.Count > (savedBookingOption == null ? 0 : 1);
             settings.Enabled = !busy;
             workDate.Enabled = !busy;
             refresh.Enabled = !busy && connected;
             projectEditor.Enabled = !busy && connected;
             if (!projectEditor.Enabled)
                 HideProjectResults();
-            options.Enabled = !busy && connected && options.Items.Count != 0 && project != null && optionsProjectId == project.Id;
+            options.Enabled = !busy && connected && hasSelectableOptions && project != null && optionsProjectId == project.Id;
             note.Enabled = !busy && (running || connected);
             editStart.Visible = running;
             editStart.Enabled = !busy && canStop;
@@ -1196,7 +1198,7 @@ namespace SimplicateTracker
             else if (state.ActiveTimer != null && savedBookingOption != null && ReferenceEquals(options.SelectedItem, savedBookingOption))
                 SetStatus("The timer is using its saved booking. Refresh to reload available hour types.");
             else if (projectCatalog.Count == 0)
-                SetStatus("No projects found for this Simplicate connection.");
+                SetStatus("No projects with a bookable hour type for this employee and date.");
             else if (SelectedProject() != null && optionsProjectId != null && options.Items.Count == 0)
                 SetStatus("This project has no available service and hour type for today.", true);
             else

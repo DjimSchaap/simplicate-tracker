@@ -82,7 +82,7 @@ namespace SimplicateTracker
         }
     }
 
-    public sealed class SimplicateApi : IDisposable
+    public sealed partial class SimplicateApi : IDisposable
     {
         private const string HoursPath = "hours/hours";
         private const string DateFormat = "yyyy-MM-dd";
@@ -135,12 +135,7 @@ namespace SimplicateTracker
         public async Task<List<Project>> GetProjectsAsync()
         {
             var rows = await GetCollectionAsync("projects/project?select=id,name,project_number").ConfigureAwait(false);
-            return rows.Select(row => new Project
-            {
-                Id = Text(row, "id"),
-                Name = Text(row, "name"),
-                Number = Text(row, "project_number")
-            }).Where(project => project.Id.Length > 0 && project.Name.Length > 0)
+            return rows.Select(ReadProject).Where(project => project.Id.Length > 0 && project.Name.Length > 0)
               .OrderBy(project => project.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
@@ -154,34 +149,16 @@ namespace SimplicateTracker
 
             foreach (var service in services)
             {
-                string serviceId = Text(service, "id");
-                string serviceName = Text(service, "name");
                 DateTime firstDate;
                 DateTime lastDate;
-                if (Text(service, "project_id") != projectId || serviceId.Length == 0 || !Flag(service, "track_hours") ||
+                if (Text(service, "project_id") != projectId ||
                     (TryDate(Text(service, "write_hours_start_date"), out firstDate) && workDate.Date < firstDate) ||
                     (TryDate(Text(service, "write_hours_end_date"), out lastDate) && workDate.Date > lastDate))
                 {
                     continue;
                 }
 
-                foreach (var serviceType in Objects(Value(service, "hour_types")))
-                {
-                    var type = Object(serviceType, "hourstype");
-                    string id = Text(type, "id");
-                    string kind = Text(type, "type");
-                    if (id.Length > 0 && !Flag(type, "blocked") && (kind.Length == 0 || kind == "normal"))
-                    {
-                        options.Add(new BookingOption
-                        {
-                            ProjectId = projectId,
-                            ServiceId = serviceId,
-                            ServiceName = serviceName,
-                            TypeId = id,
-                            TypeName = Text(type, "label")
-                        });
-                    }
-                }
+                options.AddRange(ReadServiceBookingOptions(service));
             }
 
             return options.OrderBy(option => option.ServiceName, StringComparer.CurrentCultureIgnoreCase)

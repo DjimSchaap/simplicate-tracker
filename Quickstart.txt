@@ -5,9 +5,12 @@ SIMPLICATE TIME TRACKER
    https://github.com/DjimSchaap/simplicate-tracker/releases
 2. Open Settings. Enter your Simplicate workspace, API key and API secret.
    Choose your own employee from Find employees, or enter your employee ID.
-   The key belongs to a Simplicate user and needs project and hours access.
+   The key belongs to a Simplicate user and needs project and hours access,
+   plus access to read the schedules and teams used to check booking eligibility.
 3. Type any part of a project name or number, then pick the project and its service
    and hour type. Describe your work and press Start.
+   The picker uses the employee's schedule, project memberships, and service
+   registration dates to show available choices. Use Refresh to reload them.
    While it runs, you can change those fields or choose Edit start to adjust the
    timer's start date and time. The changes apply to the current session.
    Close the window to keep the timer running in the Windows notification area.
