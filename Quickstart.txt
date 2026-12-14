@@ -1,10 +1,14 @@
 SIMPLICATE TIME TRACKER
 
-1. Open SimplicateTimeTracker.exe on Windows 10 or 11 with .NET Framework 4.8.
+1. Download SimplicateTimeTracker-Setup from GitHub Releases and run it on Windows
+   10 or 11 with .NET Framework 4.8 or later. Open the desktop shortcut after setup.
+   https://github.com/DjimSchaap/simplicate-tracker/releases
 2. Open Settings. Enter your Simplicate workspace, API key and API secret.
    Choose your own employee from Find employees, or enter your employee ID.
    The key belongs to a Simplicate user and needs project and hours access.
 3. Pick a project and its service and hour type. Describe your work and press Start.
+   While it runs, you can change those fields or choose Edit start to adjust the
+   timer's start date and time. The changes apply to the current session.
    Close the window to keep the timer running in the Windows notification area.
    Click the tray icon to reopen it, or use Stop and save from its right-click menu.
 4. In Daily overview, select an entry and choose Edit entry to correct its start time,
@@ -13,6 +17,9 @@ SIMPLICATE TIME TRACKER
 5. If a save fails, select the local entry on its work date. Use Edit entry to correct
    its times or description, then Sync entry. Use Check save when the app
    could not tell whether the previous request reached Simplicate.
+6. Enable five-minute rounding in Settings to round new entries when they sync and
+   timed corrections when they are saved. Use Round day to 5 min in Daily overview
+   to round the selected day's editable entries without overlapping other entries.
 
 The timer logs start and end times in Amsterdam and splits sessions that cross
 midnight. Time is recorded in whole minutes. If a clock change makes the elapsed
@@ -25,3 +32,5 @@ https://support.simplicate.nl/en/articles/6693108-creating-and-deleting-an-api-k
 
 Build from source
 Run Build.ps1 on Windows with .NET Framework 4.8. No third-party packages are needed.
+To package the Windows installer, run Build-Installer.ps1 with the NSIS 3
+command-line compiler available. The installer will appear in the dist folder.

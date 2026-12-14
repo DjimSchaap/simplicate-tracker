@@ -12,6 +12,7 @@ namespace SimplicateTracker
     public sealed class TrackerState
     {
         [DataMember] public ConnectionSettings Settings { get; set; }
+        [DataMember(EmitDefaultValue = false)] public bool RoundToFiveMinutes { get; set; }
         [DataMember] public RunningTimer ActiveTimer { get; set; }
         [DataMember(IsRequired = true)] public List<PendingEntry> Pending { get; set; }
 
@@ -184,7 +185,7 @@ namespace SimplicateTracker
 
     public static class TrackerClock
     {
-        private static readonly TimeZoneInfo Amsterdam = TimeZoneInfo.FindSystemTimeZoneById("W. Europe Standard Time");
+        internal static readonly TimeZoneInfo Amsterdam = TimeZoneInfo.FindSystemTimeZoneById("W. Europe Standard Time");
 
         public static DateTime Today(DateTimeOffset now)
         {

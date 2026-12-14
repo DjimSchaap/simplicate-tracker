@@ -52,26 +52,34 @@ namespace SimplicateTracker
         private readonly TextBox key = new TextBox();
         private readonly TextBox secret = new TextBox { UseSystemPasswordChar = true };
         private readonly ComboBox employee = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown };
+        private readonly CheckBox roundToFiveMinutes = new CheckBox
+        {
+            Text = "Round time entries to the nearest 5 minutes",
+            AutoSize = true,
+            Margin = new Padding(0, 3, 0, 0)
+        };
         private readonly Label message = Theme.Label("Use your own Simplicate API key and secret.", Theme.Muted, 9.5f);
         private readonly Button lookup = Theme.Button("Find employees", false);
-        private readonly Button save = Theme.Button("Save connection", true);
+        private readonly Button save = Theme.Button("Save settings", true);
         private bool findingEmployees;
 
         internal ConnectionSettings Settings { get; private set; }
+        internal bool RoundToFiveMinutes { get { return roundToFiveMinutes.Checked; } }
 
-        internal SettingsDialog(ConnectionSettings existing)
+        internal SettingsDialog(ConnectionSettings existing, bool roundAutomatically = false)
         {
-            Text = "Simplicate connection";
+            Text = "Tracker settings";
             Font = new Font("Segoe UI", 10);
             ForeColor = Theme.Ink;
             BackColor = Color.White;
-            ClientSize = new Size(510, 405);
+            ClientSize = new Size(510, 449);
             AutoScaleMode = AutoScaleMode.Font;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = false;
+            roundToFiveMinutes.Checked = roundAutomatically;
 
             if (existing != null)
             {
@@ -83,14 +91,16 @@ namespace SimplicateTracker
                 employee.SelectedItem = previousEmployee;
             }
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(23), ColumnCount = 1, RowCount = 7 };
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(23), ColumnCount = 1, RowCount = 8 };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 41));
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 3; i++)
                 grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 55));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 61));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-            grid.Controls.Add(Theme.Label("Connect to Simplicate", Theme.Ink, 19, FontStyle.Bold), 0, 0);
+            grid.Controls.Add(Theme.Label(existing == null ? "Connect to Simplicate" : "Tracker settings", Theme.Ink, 19, FontStyle.Bold), 0, 0);
             grid.Controls.Add(Field("Simplicate workspace", tenant), 0, 1);
             grid.Controls.Add(Field("API key", key), 0, 2);
             grid.Controls.Add(Field("API secret", secret), 0, 3);
@@ -105,9 +115,10 @@ namespace SimplicateTracker
             employeeControls.Controls.Add(employee, 0, 0);
             employeeControls.Controls.Add(lookup, 1, 0);
             grid.Controls.Add(Field("Employee name or ID", employeeControls), 0, 4);
+            grid.Controls.Add(roundToFiveMinutes, 0, 5);
             message.AutoSize = false;
             message.Dock = DockStyle.Fill;
-            grid.Controls.Add(message, 0, 5);
+            grid.Controls.Add(message, 0, 6);
 
             var cancel = Theme.Button("Cancel", false);
             cancel.DialogResult = DialogResult.Cancel;
@@ -115,7 +126,7 @@ namespace SimplicateTracker
             save.Margin = new Padding(0, 0, 0, 0);
             actions.Controls.Add(save);
             actions.Controls.Add(cancel);
-            grid.Controls.Add(actions, 0, 6);
+            grid.Controls.Add(actions, 0, 7);
             Controls.Add(grid);
             CancelButton = cancel;
             AcceptButton = save;

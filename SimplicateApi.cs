@@ -277,7 +277,7 @@ namespace SimplicateTracker
             await SendAsync(HttpMethod.Post, HoursPath, body).ConfigureAwait(false);
         }
 
-        public async Task UpdateHoursAsync(string employeeId, HourEntry entry, HourEntry original = null)
+        public async Task UpdateHoursAsync(string employeeId, HourEntry entry, HourEntry original = null, IEnumerable<HourEntry> calendarBlockers = null)
         {
             ValidateHours(employeeId, entry);
             RequireId(entry.Id, "Select a Simplicate hour entry.");
@@ -306,13 +306,15 @@ namespace SimplicateTracker
                     endDate = ChangedEndDate(entry.StartDate, entry.Minutes);
 
                 bool alreadySaved = current.IsTimeDefined && current.Minutes == entry.Minutes &&
-                    SameClockTime(current.StartDate, entry.StartDate) && SameClockTime(current.EndDate, endDate);
+                    SameCalendarTimestamp(current.StartDate, entry.StartDate) && SameCalendarTimestamp(current.EndDate, endDate);
                 if (!alreadySaved)
                 {
                     if (current.Minutes != original.Minutes || !SameCalendarRange(current, original))
                         throw EditedElsewhere();
 
                     ValidateCalendarRange(entry, endDate);
+                    if (calendarBlockers != null && TrackerRounding.Overlaps(entry, hours.Where(hour => hour.Id != entry.Id).Concat(calendarBlockers)))
+                        throw new SimplicateApiException("Another entry overlaps that time. Refresh the overview before trying again.", 0, false);
                     changes.Add("is_time_defined", true);
                     changes.Add("start_date", entry.StartDate);
                     changes.Add("end_date", endDate);
@@ -506,7 +508,15 @@ namespace SimplicateTracker
         internal static bool SameCalendarRange(HourEntry left, HourEntry right)
         {
             return left.IsTimeDefined == right.IsTimeDefined &&
-                (!left.IsTimeDefined || (SameClockTime(left.StartDate, right.StartDate) && SameClockTime(left.EndDate, right.EndDate)));
+                (!left.IsTimeDefined || (SameCalendarTimestamp(left.StartDate, right.StartDate) && SameCalendarTimestamp(left.EndDate, right.EndDate)));
+        }
+
+        private static bool SameCalendarTimestamp(string left, string right)
+        {
+            DateTime first;
+            DateTime second;
+            return string.Equals(left, right, StringComparison.Ordinal) ||
+                (TryCalendarTimestamp(left, out first) && TryCalendarTimestamp(right, out second) && first == second);
         }
 
         private static void ValidateCalendarRange(HourEntry entry, string endDate)
@@ -523,6 +533,29 @@ namespace SimplicateTracker
         {
             string minute = value != null && value.Length >= 16 ? value.Substring(0, 16).Replace('T', ' ') : string.Empty;
             return DateTime.TryParseExact(minute, "yyyy-MM-dd HH:mm", Invariant, DateTimeStyles.None, out timestamp);
+        }
+
+        internal static bool TryCalendarTimestamp(string value, out DateTime timestamp)
+        {
+            if (!TryCalendarMinute(value, out timestamp))
+                return false;
+            if (value.Length == 16 || value[16] != ':')
+                return true;
+            if (value.Length < 19)
+                return false;
+
+            int length = 19;
+            if (value.Length > length && value[length] == '.')
+            {
+                length++;
+                while (length < value.Length && length < 27 && value[length] >= '0' && value[length] <= '9')
+                    length++;
+            }
+
+            const string clocks = "yyyy-MM-dd HH:mm:ss";
+            string format = length > 19 ? clocks + ".FFFFFFF" : clocks;
+            return DateTime.TryParseExact(value.Substring(0, length).Replace('T', ' '), format,
+                Invariant, DateTimeStyles.None, out timestamp);
         }
 
         private static SimplicateApiException EditedElsewhere()

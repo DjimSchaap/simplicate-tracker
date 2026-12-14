@@ -32,7 +32,18 @@ namespace SimplicateTracker
                 throw new InvalidOperationException("Check Simplicate for the original save before trying again.");
 
             List<HourEntry> existing = await api.GetHoursAsync(state.Settings.EmployeeId, pending.WorkDate);
-            SetStatus(pending, "Checking", null, existing.Select(hour => hour.Id).ToList());
+            HourEntry rounded = null;
+            if (state.RoundToFiveMinutes)
+            {
+                rounded = TrackerRounding.RoundEntry(ToHourEntry(pending), existing.Concat(PendingCalendarEntries(state, pending.WorkDate, pending)));
+                if (rounded == null)
+                {
+                    const string message = "This time overlaps another entry. Edit its start or end before syncing.";
+                    SetStatus(pending, "Rejected", message, pending.BaselineIds);
+                    throw new InvalidOperationException(message);
+                }
+            }
+            SetStatus(pending, "Checking", null, existing.Select(hour => hour.Id).ToList(), rounded);
             await PostAsync(pending);
         }
 
@@ -80,6 +91,13 @@ namespace SimplicateTracker
             if (result != SyncCheckResult.NotFound)
                 return result;
 
+            if (state.RoundToFiveMinutes && ToHourEntry(pending).IsTimeDefined)
+            {
+                List<HourEntry> existing = await api.GetHoursAsync(state.Settings.EmployeeId, pending.WorkDate);
+                if (TrackerRounding.Overlaps(ToHourEntry(pending), existing.Concat(PendingCalendarEntries(state, pending.WorkDate, pending))))
+                    throw new InvalidOperationException("Another entry now overlaps this time. Check the original save before retrying.");
+            }
+
             SetStatus(pending, "Checking", null, pending.BaselineIds);
             await PostAsync(pending);
             return SyncCheckResult.Saved;
@@ -109,6 +127,11 @@ namespace SimplicateTracker
             };
         }
 
+        internal static IEnumerable<HourEntry> PendingCalendarEntries(TrackerState state, DateTime date, PendingEntry excluded = null)
+        {
+            return state.Pending.Where(entry => entry != excluded && entry.WorkDate == date).Select(ToHourEntry);
+        }
+
         private async Task PostAsync(PendingEntry pending)
         {
             try
@@ -126,14 +149,23 @@ namespace SimplicateTracker
                 throw new InvalidOperationException(pending.Error);
         }
 
-        private void SetStatus(PendingEntry pending, string status, string error, List<string> baseline)
+        private void SetStatus(PendingEntry pending, string status, string error, List<string> baseline, HourEntry rounded = null)
         {
             string oldStatus = pending.Status;
             string oldError = pending.Error;
             List<string> oldBaseline = pending.BaselineIds;
+            string oldStart = pending.StartDate;
+            string oldEnd = pending.EndDate;
+            int oldMinutes = pending.Minutes;
             pending.Status = status;
             pending.Error = error;
             pending.BaselineIds = baseline;
+            if (rounded != null)
+            {
+                pending.StartDate = rounded.StartDate;
+                pending.EndDate = rounded.EndDate;
+                pending.Minutes = rounded.Minutes;
+            }
 
             try
             {
@@ -144,6 +176,9 @@ namespace SimplicateTracker
                 pending.Status = oldStatus;
                 pending.Error = oldError;
                 pending.BaselineIds = oldBaseline;
+                pending.StartDate = oldStart;
+                pending.EndDate = oldEnd;
+                pending.Minutes = oldMinutes;
                 throw;
             }
         }
