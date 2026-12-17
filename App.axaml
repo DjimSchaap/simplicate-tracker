@@ -1,0 +1,35 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SimplicateTracker.App" RequestedThemeVariant="Light"
+             Name="Simplicate Time Tracker">
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#006DCD" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <Style Selector="Window">
+      <Setter Property="Foreground" Value="#141414" />
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="13,7" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button:not(.accent)">
+      <Setter Property="Background" Value="White" />
+      <Setter Property="BorderBrush" Value="#D1D7E6" />
+      <Setter Property="Foreground" Value="#001755" />
+    </Style>
+    <Style Selector="Button:not(.accent):pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#E2F1FF" />
+      <Setter Property="BorderBrush" Value="#006DCD" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="SelectionBrush" Value="#E2F1FF" />
+      <Setter Property="SelectionForegroundBrush" Value="#001755" />
+    </Style>
+  </Application.Styles>
+</Application>

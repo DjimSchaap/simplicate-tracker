@@ -5,12 +5,13 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
 
 namespace SimplicateTracker
 {
@@ -134,14 +135,9 @@ namespace SimplicateTracker
             IDictionary<string, object> release;
             try
             {
-                var serializer = new JavaScriptSerializer { MaxJsonLength = MetadataLimit, RecursionLimit = 32 };
-                release = serializer.DeserializeObject(json) as IDictionary<string, object>;
+                release = ApiJson.ParseObject(json, MetadataLimit, 32);
             }
-            catch (ArgumentException)
-            {
-                throw UnreadableRelease();
-            }
-            catch (InvalidOperationException)
+            catch (JsonException)
             {
                 throw UnreadableRelease();
             }
@@ -327,6 +323,11 @@ namespace SimplicateTracker
 
         private static string InstallerName(Version version)
         {
+            if (OperatingSystem.IsMacOS())
+            {
+                string architecture = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64";
+                return "SimplicateTimeTracker-" + version.ToString(3) + "-osx-" + architecture + ".dmg";
+            }
             return "SimplicateTimeTracker-Setup-" + version.ToString(3) + ".exe";
         }
 

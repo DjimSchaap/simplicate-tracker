@@ -1,181 +1,189 @@
 using System;
-using System.Drawing;
 using System.Globalization;
 using System.Linq;
-using System.Windows.Forms;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
 
 namespace SimplicateTracker
 {
-    internal static class Theme
+    internal abstract class TrackerDialog : Window
     {
-        internal static readonly Color Ink = Color.FromArgb(25, 30, 48);
-        internal static readonly Color Muted = Color.FromArgb(77, 89, 113);
-        internal static readonly Color Canvas = Color.FromArgb(239, 242, 248);
-        internal static readonly Color Line = Color.FromArgb(203, 211, 227);
-        internal static readonly Color Accent = Color.FromArgb(74, 54, 177);
-        internal static readonly Color Danger = Color.FromArgb(145, 48, 47);
+        private static readonly IBrush Muted = Brush.Parse("#6C7489");
+        private static readonly IBrush Danger = Brush.Parse("#B71C1C");
+        private readonly TextBlock message = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, MinHeight = 18 };
+        private readonly Button cancel = new Button { Content = "Cancel", IsCancel = true };
+        protected readonly StackPanel Fields = new StackPanel { Spacing = 12 };
+        protected readonly Button SaveButton = new Button { IsDefault = true, Classes = { "accent" } };
 
-        internal static Button Button(string text, bool primary)
+        protected TrackerDialog(string title, double width, string saveText)
         {
-            var button = new Button
+            Title = title;
+            Width = width;
+            SizeToContent = SizeToContent.Height;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            CanResize = false;
+            ShowInTaskbar = false;
+            Background = Brushes.White;
+            Foreground = Brush.Parse("#001755");
+            SaveButton.Content = saveText;
+            cancel.Click += (sender, args) => Close(false);
+            Closing += (sender, args) =>
             {
-                Text = text,
-                AutoSize = true,
-                MinimumSize = new Size(78, 35),
-                Padding = new Padding(12, 0, 12, 0),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = primary ? Accent : Color.White,
-                ForeColor = primary ? Color.White : Ink,
-                UseVisualStyleBackColor = false,
-                Margin = new Padding(0, 0, 8, 0)
+                if (!Fields.IsEnabled && args.CloseReason == WindowCloseReason.WindowClosing)
+                    args.Cancel = true;
             };
-            button.FlatAppearance.BorderColor = primary ? Accent : Line;
-            return button;
+
+            var actions = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Spacing = 8,
+                Children = { cancel, SaveButton }
+            };
+            Content = new ScrollViewer
+            {
+                Content = new StackPanel
+                {
+                    Margin = new Thickness(24),
+                    Spacing = 14,
+                    Children =
+                    {
+                        new TextBlock { Text = title, FontSize = 21, FontWeight = FontWeight.SemiBold },
+                        Fields,
+                        message,
+                        actions
+                    }
+                }
+            };
         }
 
-        internal static Label Label(string text, Color color, float size, FontStyle style = FontStyle.Regular)
+        protected static StackPanel Field(string title, Control field)
         {
-            return new Label
+            AutomationProperties.SetName(field, title);
+            return new StackPanel
             {
-                Text = text,
-                AutoSize = true,
-                ForeColor = color,
-                Font = new Font("Segoe UI", size, style),
-                Margin = new Padding(0)
+                Spacing = 5,
+                Children =
+                {
+                    new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Muted },
+                    field
+                }
             };
+        }
+
+        protected void SetBusy(bool busy)
+        {
+            Fields.IsEnabled = SaveButton.IsEnabled = cancel.IsEnabled = !busy;
+        }
+
+        protected void SetMessage(string text, bool error = false)
+        {
+            message.Foreground = error ? Danger : Muted;
+            message.Text = text;
         }
     }
 
-    internal sealed class SettingsDialog : Form
+    internal sealed class SettingsDialog : TrackerDialog
     {
-        private readonly TextBox tenant = new TextBox();
+        private readonly TextBox tenant = new TextBox { Watermark = "company.simplicate.app" };
         private readonly TextBox key = new TextBox();
-        private readonly TextBox secret = new TextBox { UseSystemPasswordChar = true };
-        private readonly ComboBox employee = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown };
+        private readonly TextBox secret = new TextBox { PasswordChar = '●' };
+        private readonly AutoCompleteBox employee = new AutoCompleteBox
+        {
+            FilterMode = AutoCompleteFilterMode.Contains,
+            MinimumPrefixLength = 0,
+            MaxDropDownHeight = 220
+        };
         private readonly CheckBox roundToFiveMinutes = new CheckBox
         {
-            Text = "Round time entries to the nearest 5 minutes",
-            AutoSize = true,
-            Margin = new Padding(0, 3, 0, 0)
+            Content = "Round time entries to the nearest 5 minutes"
         };
-        private readonly Label message = Theme.Label("Use your own Simplicate API key and secret.", Theme.Muted, 9.5f);
-        private readonly Button lookup = Theme.Button("Find employees", false);
-        private readonly Button save = Theme.Button("Save settings", true);
-        private bool findingEmployees;
 
         internal ConnectionSettings Settings { get; private set; }
-        internal bool RoundToFiveMinutes { get { return roundToFiveMinutes.Checked; } }
+        internal bool RoundToFiveMinutes { get { return roundToFiveMinutes.IsChecked == true; } }
 
         internal SettingsDialog(ConnectionSettings existing, bool roundAutomatically = false)
+            : base(existing == null ? "Connect to Simplicate" : "Tracker settings", 510, "Save settings")
         {
-            Text = "Tracker settings";
-            Font = new Font("Segoe UI", 10);
-            ForeColor = Theme.Ink;
-            BackColor = Color.White;
-            ClientSize = new Size(510, 449);
-            AutoScaleMode = AutoScaleMode.Font;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            StartPosition = FormStartPosition.CenterParent;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            ShowInTaskbar = false;
-            roundToFiveMinutes.Checked = roundAutomatically;
-
+            roundToFiveMinutes.IsChecked = roundAutomatically;
             if (existing != null)
             {
                 tenant.Text = existing.Tenant;
                 key.Text = existing.Key;
                 secret.Text = existing.Secret;
                 var previousEmployee = new Employee { Id = existing.EmployeeId, Name = existing.EmployeeName };
-                employee.Items.Add(previousEmployee);
+                employee.ItemsSource = new[] { previousEmployee };
                 employee.SelectedItem = previousEmployee;
             }
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(23), ColumnCount = 1, RowCount = 8 };
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 41));
-            for (int i = 0; i < 3; i++)
-                grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 55));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 61));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-            grid.Controls.Add(Theme.Label(existing == null ? "Connect to Simplicate" : "Tracker settings", Theme.Ink, 19, FontStyle.Bold), 0, 0);
-            grid.Controls.Add(Field("Simplicate workspace", tenant), 0, 1);
-            grid.Controls.Add(Field("API key", key), 0, 2);
-            grid.Controls.Add(Field("API secret", secret), 0, 3);
+            var lookup = new Button { Content = "Find employees", Margin = new Thickness(8, 0, 0, 0) };
+            var employeeControls = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            AutomationProperties.SetName(employee, "Simplicate employee");
+            Grid.SetColumn(lookup, 1);
+            employeeControls.Children.Add(employee);
+            employeeControls.Children.Add(lookup);
 
-            var employeeControls = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Dock = DockStyle.Fill, Margin = new Padding(0) };
-            employeeControls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            employeeControls.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            employee.Dock = DockStyle.Fill;
-            employee.Margin = new Padding(0, 5, 9, 0);
-            employee.AccessibleName = "Simplicate employee";
-            lookup.Margin = new Padding(0);
-            employeeControls.Controls.Add(employee, 0, 0);
-            employeeControls.Controls.Add(lookup, 1, 0);
-            grid.Controls.Add(Field("Employee name or ID", employeeControls), 0, 4);
-            grid.Controls.Add(roundToFiveMinutes, 0, 5);
-            message.AutoSize = false;
-            message.Dock = DockStyle.Fill;
-            grid.Controls.Add(message, 0, 6);
+            Fields.Children.Add(Field("Simplicate workspace", tenant));
+            Fields.Children.Add(Field("API key", key));
+            Fields.Children.Add(Field("API secret", secret));
+            Fields.Children.Add(Field("Employee name or ID", employeeControls));
+            Fields.Children.Add(roundToFiveMinutes);
+            SetMessage("Use your own Simplicate API key and secret.");
 
-            var cancel = Theme.Button("Cancel", false);
-            cancel.DialogResult = DialogResult.Cancel;
-            var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Margin = new Padding(0) };
-            save.Margin = new Padding(0, 0, 0, 0);
-            actions.Controls.Add(save);
-            actions.Controls.Add(cancel);
-            grid.Controls.Add(actions, 0, 7);
-            Controls.Add(grid);
-            CancelButton = cancel;
-            AcceptButton = save;
-
-            tenant.TextChanged += ConnectionChanged;
-            key.TextChanged += ConnectionChanged;
-            secret.TextChanged += ConnectionChanged;
+            tenant.PropertyChanged += ConnectionChanged;
+            key.PropertyChanged += ConnectionChanged;
+            secret.PropertyChanged += ConnectionChanged;
             lookup.Click += async (sender, args) => await FindEmployeesAsync();
-            save.Click += (sender, args) => Complete();
-            FormClosing += (sender, args) => { if (findingEmployees && args.CloseReason == CloseReason.UserClosing) args.Cancel = true; };
+            SaveButton.Click += (sender, args) => Complete();
         }
 
-        private void ConnectionChanged(object sender, EventArgs args)
+        private void ConnectionChanged(object sender, AvaloniaPropertyChangedEventArgs args)
         {
-            if (employee.Items.Count == 0)
+            if (args.Property != TextBox.TextProperty || employee.ItemsSource == null)
                 return;
-            employee.Items.Clear();
+            employee.SelectedItem = null;
+            employee.ItemsSource = null;
             employee.Text = string.Empty;
         }
 
-        private async System.Threading.Tasks.Task FindEmployeesAsync()
+        private async Task FindEmployeesAsync()
         {
-            findingEmployees = true;
-            lookup.Enabled = save.Enabled = tenant.Enabled = key.Enabled = secret.Enabled = employee.Enabled = false;
-            SetMessage("Looking up employees…", false);
-
+            bool showResults;
+            SetBusy(true);
+            SetMessage("Looking up employees…");
             try
             {
                 using (var api = NewClient())
                 {
                     var employees = await api.GetEmployeesAsync();
-                    employee.Items.Clear();
-                    employee.Items.AddRange(employees.OrderBy(result => result.Name).Cast<object>().ToArray());
-                    employee.SelectedIndex = employees.Count == 1 ? 0 : -1;
+                    employee.SelectedItem = null;
+                    employee.Text = string.Empty;
+                    employee.ItemsSource = employees;
+                    showResults = employees.Count > 1;
+                    if (employees.Count == 1)
+                        employee.SelectedItem = employees[0];
                     if (employees.Count == 0)
                         SetMessage("No employees were returned. Enter your Simplicate employee ID.", true);
                     else
-                        SetMessage("Select your own employee record.", false);
+                        SetMessage("Select your own employee record.");
                 }
             }
             catch (Exception error)
             {
                 SetMessage(error.Message + " You can also enter your employee ID directly.", true);
+                return;
             }
             finally
             {
-                findingEmployees = false;
-                lookup.Enabled = save.Enabled = tenant.Enabled = key.Enabled = secret.Enabled = employee.Enabled = true;
+                SetBusy(false);
             }
+
+            employee.Focus();
+            employee.IsDropDownOpen = showResults;
         }
 
         private void Complete()
@@ -185,9 +193,9 @@ namespace SimplicateTracker
                 string host = SimplicateApi.NormalizeTenant(tenant.Text);
                 RequireCredentials();
                 var selected = employee.SelectedItem as Employee;
-                string input = employee.Text.Trim();
+                string input = (employee.Text ?? string.Empty).Trim();
                 if (selected == null || !string.Equals(selected.ToString(), input, StringComparison.Ordinal))
-                    selected = employee.Items.Cast<Employee>().FirstOrDefault(candidate =>
+                    selected = employee.ItemsSource?.Cast<Employee>().FirstOrDefault(candidate =>
                         string.Equals(candidate.Name, input, StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(candidate.Id, input, StringComparison.Ordinal));
 
@@ -203,7 +211,7 @@ namespace SimplicateTracker
                     EmployeeId = id,
                     EmployeeName = selected == null ? string.Empty : selected.Name
                 };
-                DialogResult = DialogResult.OK;
+                Close(true);
             }
             catch (Exception error)
             {
@@ -222,143 +230,87 @@ namespace SimplicateTracker
             if (!SimplicateApi.IsCredential(key.Text) || !SimplicateApi.IsCredential(secret.Text))
                 throw new InvalidOperationException("Enter the API key and secret without spaces or line breaks.");
         }
-
-        private void SetMessage(string text, bool error)
-        {
-            message.ForeColor = error ? Theme.Danger : Theme.Muted;
-            message.Text = text;
-        }
-
-        internal static Panel Field(string title, Control field)
-        {
-            var panel = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 4) };
-            var label = Theme.Label(title, Theme.Muted, 9.5f, FontStyle.Bold);
-            label.Dock = DockStyle.Top;
-            label.AutoSize = false;
-            label.Height = 19;
-            field.Dock = DockStyle.Fill;
-            field.AccessibleName = title;
-            panel.Controls.Add(field);
-            panel.Controls.Add(label);
-            return panel;
-        }
     }
 
-    internal sealed class EditDialog : Form
+    internal sealed class EditDialog : TrackerDialog
     {
-        private readonly TextBox startTime = new TextBox { Font = new Font("Segoe UI", 14) };
-        private readonly TextBox endTime = new TextBox { Font = new Font("Segoe UI", 14) };
-        private readonly TextBox note = new TextBox { Multiline = true, MaxLength = 1000, ScrollBars = ScrollBars.Vertical };
-        private readonly Label message = Theme.Label(string.Empty, Theme.Danger, 9.5f);
-        private readonly Button save = Theme.Button("Save changes", true);
-        private readonly Button cancel = Theme.Button("Cancel", false);
-        private bool saving;
-
-        internal EditDialog(HourEntry entry, Func<DateTime?, DateTime?, string, System.Threading.Tasks.Task> commit)
+        private readonly TextBox startTime = new TextBox { FontSize = 18, Watermark = "HH:mm" };
+        private readonly TextBox endTime = new TextBox { FontSize = 18, Watermark = "HH:mm" };
+        private readonly TextBox note = new TextBox
         {
-            Text = "Correct time entry";
-            Font = new Font("Segoe UI", 10);
-            ForeColor = Theme.Ink;
-            BackColor = Color.White;
-            ClientSize = new Size(484, 346);
-            AutoScaleMode = AutoScaleMode.Font;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            StartPosition = FormStartPosition.CenterParent;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            ShowInTaskbar = false;
+            AcceptsReturn = true,
+            MaxLength = 1000,
+            Height = 96,
+            TextWrapping = TextWrapping.Wrap
+        };
+
+        internal EditDialog(HourEntry entry, Func<DateTime?, DateTime?, string, Task> commit)
+            : base("Correct time entry", 500, "Save changes")
+        {
             string originalStart = entry.IsTimeDefined ? DisplayTime(entry.StartDate) : string.Empty;
             string originalEnd = entry.IsTimeDefined ? DisplayTime(entry.EndDate) : string.Empty;
             startTime.Text = originalStart;
             endTime.Text = originalEnd;
             note.Text = entry.Note ?? string.Empty;
 
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(23), ColumnCount = 1, RowCount = 7 };
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            foreach (int height in new[] { 36, 30, 55, 24 })
-                grid.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
-            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-            grid.Controls.Add(Theme.Label("Correct time entry", Theme.Ink, 19, FontStyle.Bold), 0, 0);
-            var detail = Theme.Label(entry.WorkDate.ToString("ddd, d MMM yyyy") + "  ·  " + entry.ProjectName + "  ·  " + entry.TypeName, Theme.Muted, 9.5f);
-            detail.AutoSize = false;
-            detail.Dock = DockStyle.Fill;
-            detail.AutoEllipsis = true;
-            grid.Controls.Add(detail, 0, 1);
+            var times = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
+            var startField = Field("Start time", startTime);
+            var endField = Field("End time", endTime);
+            startField.Margin = new Thickness(0, 0, 12, 0);
+            Grid.SetColumn(endField, 1);
+            times.Children.Add(startField);
+            times.Children.Add(endField);
 
-            var times = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = new Padding(0), ColumnCount = 2, RowCount = 1 };
-            times.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            times.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            Panel startField = SettingsDialog.Field("Start time", startTime);
-            startField.Margin = new Padding(0, 0, 12, 4);
-            times.Controls.Add(startField, 0, 0);
-            times.Controls.Add(SettingsDialog.Field("End time", endTime), 1, 0);
-            grid.Controls.Add(times, 0, 2);
-            grid.Controls.Add(Theme.Label("24-hour time · End at 00:00 for midnight", Theme.Muted, 9.5f), 0, 3);
-            grid.Controls.Add(SettingsDialog.Field("Description", note), 0, 4);
-            message.AutoSize = false;
-            message.Dock = DockStyle.Fill;
-            grid.Controls.Add(message, 0, 5);
+            Fields.Children.Add(new TextBlock
+            {
+                Text = entry.WorkDate.ToString("ddd, d MMM yyyy") + "  ·  " + entry.ProjectName + "  ·  " + entry.TypeName,
+                TextWrapping = TextWrapping.Wrap
+            });
+            Fields.Children.Add(times);
+            Fields.Children.Add(new TextBlock { Text = "24-hour time · End at 00:00 for midnight", FontSize = 13 });
+            Fields.Children.Add(Field("Description", note));
 
-            cancel.DialogResult = DialogResult.Cancel;
-            var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Margin = new Padding(0) };
-            save.Margin = new Padding(0);
-            actions.Controls.Add(save);
-            actions.Controls.Add(cancel);
-            grid.Controls.Add(actions, 0, 6);
-            Controls.Add(grid);
-            CancelButton = cancel;
-            AcceptButton = save;
-
-            save.Click += async (sender, args) =>
+            SaveButton.Click += async (sender, args) =>
             {
                 DateTime? start = null;
                 DateTime? end = null;
-                string enteredStart = startTime.Text.Trim();
-                string enteredEnd = endTime.Text.Trim();
+                string enteredStart = (startTime.Text ?? string.Empty).Trim();
+                string enteredEnd = (endTime.Text ?? string.Empty).Trim();
                 if (enteredStart != originalStart || enteredEnd != originalEnd || entry.Minutes <= 0)
                 {
                     TimeSpan startClock;
                     TimeSpan endClock;
                     if (!TryClock(enteredStart, false, out startClock) || !TryClock(enteredEnd, true, out endClock))
                     {
-                        message.ForeColor = Theme.Danger;
-                        message.Text = "Enter both times in 24-hour format, such as 09:00 and 10:30.";
+                        SetMessage("Enter both times in 24-hour format, such as 09:00 and 10:30.", true);
                         return;
                     }
                     if (endClock <= startClock)
                     {
-                        message.ForeColor = Theme.Danger;
-                        message.Text = "End time must be after start time on this date.";
+                        SetMessage("End time must be after start time on this date.", true);
                         return;
                     }
                     start = entry.WorkDate.Date.Add(startClock);
                     end = entry.WorkDate.Date.Add(endClock);
                 }
 
-                saving = true;
-                cancel.Enabled = save.Enabled = startTime.Enabled = endTime.Enabled = note.Enabled = false;
-                message.Text = "Saving changes…";
-                message.ForeColor = Theme.Muted;
+                SetBusy(true);
+                SetMessage("Saving changes…");
                 try
                 {
-                    await commit(start, end, note.Text);
-                    saving = false;
-                    DialogResult = DialogResult.OK;
+                    await commit(start, end, note.Text ?? string.Empty);
                 }
                 catch (Exception error)
                 {
-                    message.ForeColor = Theme.Danger;
-                    message.Text = error.Message;
+                    SetMessage(error.Message, true);
+                    return;
                 }
                 finally
                 {
-                    saving = false;
-                    cancel.Enabled = save.Enabled = startTime.Enabled = endTime.Enabled = note.Enabled = true;
+                    SetBusy(false);
                 }
+                Close(true);
             };
-            FormClosing += (sender, args) => { if (saving && args.CloseReason == CloseReason.UserClosing) args.Cancel = true; };
         }
 
         private static string DisplayTime(string value)

@@ -1,0 +1,134 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SimplicateTracker.MainForm"
+        Title="Simplicate Time Tracker" Icon="/Tracker.ico"
+        Width="914" Height="706" MinWidth="736" MinHeight="602"
+        WindowStartupLocation="CenterScreen" Background="#F5F5F5">
+  <Window.Styles>
+    <Style Selector="Border.section">
+      <Setter Property="Background" Value="White" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="BorderBrush" Value="#D1D7E6" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="TextBlock.caption">
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="#001755" />
+    </Style>
+    <Style Selector="ListBox.entries ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="10,9" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="MinHeight" Value="37" />
+    </Style>
+    <Style Selector="ListBox.results ListBoxItem">
+      <Setter Property="Height" Value="34" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="Padding" Value="11,4" />
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="22,16,22,10">
+    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+      <TextBlock Text="Simplicate Time Tracker" FontSize="23" FontWeight="SemiBold" Foreground="#001755" VerticalAlignment="Center" />
+      <Button x:Name="settings" Grid.Column="1" Content="Settings" />
+    </Grid>
+    <Border Grid.Row="1" Classes="section" Margin="0,0,0,16">
+      <Grid RowDefinitions="Auto,Auto">
+        <Border Background="#001755" CornerRadius="9,9,0,0" Padding="18,12">
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+            <Ellipse x:Name="runningIndicator" Width="11" Height="11" Fill="#4CA830" Margin="0,0,10,0"
+                     VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" x:Name="elapsed" Text="00:00:00" FontSize="34" FontWeight="SemiBold"
+                       FontFamily="Consolas, Menlo, monospace" Foreground="White" VerticalAlignment="Center" />
+            <TextBlock x:Name="activity" Grid.Column="2" Foreground="#E2F1FF" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" TextAlignment="Right" Margin="16,0,0,0" />
+            <Button x:Name="editStart" Grid.Column="3" Content="Edit start" Margin="14,0,0,0" VerticalAlignment="Center"
+                    AutomationProperties.Name="Edit timer start" />
+            <Button x:Name="discardTimer" Grid.Column="4" Content="Discard timer" Margin="8,0,0,0"
+                    Foreground="#B71C1C" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+        <Grid Grid.Row="1" Margin="18,13,18,17" RowDefinitions="Auto,Auto">
+          <Grid ColumnDefinitions="*,14,*">
+            <StackPanel Spacing="5">
+              <TextBlock Classes="caption" Text="Project" />
+              <Grid x:Name="projectEditor">
+                <TextBox x:Name="projects" Watermark="Search projects" Padding="10,5,36,5" Height="36"
+                         AutomationProperties.Name="Search projects" />
+                <Button x:Name="showProjects" Width="34" Height="34" Margin="1" Padding="0" Focusable="False"
+                        HorizontalAlignment="Right" Background="Transparent" BorderThickness="0"
+                        AutomationProperties.Name="Browse projects">
+                  <PathIcon Width="12" Height="6" Data="M0,0.65 L0.65,0 L6,5.35 L11.35,0 L12,0.65 L6,6.65 Z" />
+                </Button>
+                <Popup x:Name="projectPopup" Placement="BottomEdgeAlignedLeft" PlacementTarget="{Binding #projectEditor}"
+                       Width="{Binding #projectEditor.Bounds.Width}" OverlayInputPassThroughElement="{Binding #projectEditor}"
+                       IsLightDismissEnabled="True" OverlayDismissEventPassThrough="True" VerticalOffset="2">
+                  <Border Background="White" BorderBrush="#D1D7E6" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
+                    <ListBox x:Name="projectResults" Classes="results" AutoScrollToSelectedItem="True"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" Padding="0" Background="White"
+                             AutomationProperties.Name="Matching projects" />
+                  </Border>
+                </Popup>
+              </Grid>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="5">
+              <TextBlock Classes="caption" Text="Service and hour type" />
+              <ComboBox x:Name="options" HorizontalAlignment="Stretch" Height="36" MaxDropDownHeight="320"
+                        PlaceholderText="Select an hour type" AutomationProperties.Name="Service and hour type" />
+            </StackPanel>
+          </Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+            <StackPanel Spacing="5">
+              <TextBlock Classes="caption" Text="Description" />
+              <TextBox x:Name="note" Height="36" MaxLength="1000" AutomationProperties.Name="Description" />
+            </StackPanel>
+            <Button Grid.Column="1" x:Name="startStop" Classes="accent" Content="Start" FontWeight="SemiBold"
+                    Width="148" Height="36" VerticalAlignment="Bottom" Margin="14,0,0,0" />
+          </Grid>
+        </Grid>
+      </Grid>
+    </Border>
+    <Border Grid.Row="2" Classes="section" Padding="18,14,18,14">
+      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto">
+          <TextBlock Text="Daily overview" FontSize="19" FontWeight="SemiBold" Foreground="#001755" VerticalAlignment="Center" />
+          <CalendarDatePicker x:Name="workDate" Grid.Column="1" Width="198" SelectedDateFormat="Custom"
+                              CustomDateFormatString="ddd, d MMM yyyy" AutomationProperties.Name="Overview date" />
+          <Button x:Name="refresh" Grid.Column="2" Content="Refresh" Margin="10,0,0,0" />
+        </Grid>
+        <TextBlock Grid.Row="1" x:Name="total" Foreground="#6C7489" Margin="0,4,0,12" TextTrimming="CharacterEllipsis" />
+        <Border Grid.Row="2" Background="#E2F1FF" Padding="10,8" CornerRadius="4">
+          <Grid ColumnDefinitions="56,56,74,3*,2.5*,3.5*,98">
+            <TextBlock Classes="caption" Text="Start" />
+            <TextBlock Grid.Column="1" Classes="caption" Text="End" />
+            <TextBlock Grid.Column="2" Classes="caption" Text="Duration" />
+            <TextBlock Grid.Column="3" Classes="caption" Text="Project" />
+            <TextBlock Grid.Column="4" Classes="caption" Text="Hour type" />
+            <TextBlock Grid.Column="5" Classes="caption" Text="Description" />
+            <TextBlock Grid.Column="6" Classes="caption" Text="Status" />
+          </Grid>
+        </Border>
+        <Grid Grid.Row="3">
+          <ListBox x:Name="entries" Classes="entries" Padding="0" Background="Transparent"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Daily time entries" />
+          <TextBlock x:Name="empty" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#6C7489" />
+        </Grid>
+        <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="edit" Content="Edit entry" />
+            <Button x:Name="syncButton" Content="Sync entry" />
+            <Button x:Name="discard" Content="Discard local entry" Foreground="#B71C1C" />
+          </StackPanel>
+          <Button x:Name="roundDay" Grid.Column="1" Content="Round day to 5 min" />
+        </Grid>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,8,0,0" MinHeight="32">
+      <TextBlock x:Name="status" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap" MaxLines="3"
+                 TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+      <Button x:Name="installUpdate" Grid.Column="1" IsVisible="False" />
+    </Grid>
+  </Grid>
+</Window>

@@ -2,14 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows.Forms;
 
 namespace SimplicateTracker
 {
     internal sealed partial class MainForm
     {
-        private readonly Button roundDay = Theme.Button("Round day to 5 min", false);
-
         private async Task<HourEntry> RoundCorrectionAsync(HourEntry correction)
         {
             List<HourEntry> saved = await api.GetHoursAsync(state.Settings.EmployeeId, correction.WorkDate);
@@ -27,7 +24,7 @@ namespace SimplicateTracker
 
             SetStatus("Checking the selected day for rounding…");
             await LoadDayAsync();
-            DateTime date = workDate.Value.Date;
+            DateTime date = SelectedDay;
             var pending = state.Pending.Where(entry => entry.WorkDate == date).ToDictionary(entry => "local:" + entry.LocalId);
             var localHours = pending.Select(item =>
             {
@@ -44,11 +41,11 @@ namespace SimplicateTracker
             }
 
             int count = plan.Select(change => change.Original.Id).Distinct().Count();
-            DialogResult answer = MessageBox.Show(this,
+            bool answer = await Prompt.ShowAsync(this,
                 "Round " + count + (count == 1 ? " entry on " : " entries on ") + date.ToString("ddd, d MMM yyyy") +
                 " to the nearest 5 minutes? Changes to saved entries will be applied in Simplicate.",
-                "Round selected day", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
-            if (answer != DialogResult.Yes)
+                "Round selected day", confirm: true);
+            if (!answer)
             {
                 SetReadyStatus();
                 return;

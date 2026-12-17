@@ -1,61 +1,81 @@
 using System;
 using System.IO;
 using System.Threading;
-using System.Windows.Forms;
-
-[assembly: System.Reflection.AssemblyTitle("Simplicate Time Tracker")]
-[assembly: System.Reflection.AssemblyDescription("Windows tray time tracker for Simplicate")]
-[assembly: System.Reflection.AssemblyProduct("Simplicate Time Tracker")]
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.0.0")]
-[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Markup.Xaml;
+using Avalonia.Platform;
 
 namespace SimplicateTracker
 {
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static int Main(string[] args)
         {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
+            // Keep the 1.x activation event and mutex so pinned Windows shortcuts reopen the running tracker.
+            using var activation = OperatingSystem.IsWindows() ? new WindowActivation() : null;
+            string name = OperatingSystem.IsWindows() ? @"Local\Simplicate.TimeTracker.App" : "Simplicate.TimeTracker." + Environment.UserName;
+            using var instance = new Mutex(true, name, out bool firstInstance);
+            if (!firstInstance)
+            {
+                if (OperatingSystem.IsWindows())
+                    activation.Signal();
+                return 0;
+            }
 
             try
             {
-                bool firstInstance;
-                // Open the signal before taking the mutex so launches during startup can queue an activation.
-                using (var activation = new WindowActivation())
-                using (var instance = new Mutex(true, @"Local\Simplicate.TimeTracker.App", out firstInstance))
-                {
-                    if (!firstInstance)
-                    {
-                        activation.Signal();
-                        return;
-                    }
+                return AppBuilder.Configure(() => new App(activation))
+                    .UsePlatformDetect()
+                    .StartWithClassicDesktopLifetime(args);
+            }
+            finally
+            {
+                instance.ReleaseMutex();
+            }
+        }
+    }
 
-                    try
+    internal sealed partial class App : Application
+    {
+        private readonly WindowActivation activation;
+
+        internal App(WindowActivation activation)
+        {
+            this.activation = activation;
+        }
+
+        public override void Initialize() => AvaloniaXamlLoader.Load(this);
+
+        public override void OnFrameworkInitializationCompleted()
+        {
+            var desktop = (IClassicDesktopStyleApplicationLifetime)ApplicationLifetime;
+            try
+            {
+                string root = OperatingSystem.IsMacOS()
+                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support")
+                    : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                var store = new TrackerStore(Path.Combine(root, "SimplicateTimeTracker"));
+                var window = new MainForm(store, store.Load());
+                desktop.MainWindow = window;
+                if (OperatingSystem.IsWindows())
+                    activation.Listen(window.RestoreWindow);
+                if (this.TryGetFeature<IActivatableLifetime>() is { } lifetime)
+                {
+                    lifetime.Activated += (_, args) =>
                     {
-                        string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SimplicateTimeTracker");
-                        var store = new TrackerStore(directory);
-                        TrackerState state = store.Load();
-                        using (var form = new MainForm(store, state))
-                        {
-                            form.Shown += (sender, args) => activation.Listen(form, form.RestoreWindow);
-                            Application.Run(form);
-                        }
-                    }
-                    finally
-                    {
-                        activation.Dispose();
-                        instance.ReleaseMutex();
-                    }
+                        if (args.Kind == ActivationKind.Reopen)
+                            window.RestoreWindow();
+                    };
                 }
             }
             catch (Exception error)
             {
-                MessageBox.Show("The time tracker could not open. " + error.Message,
-                    "Simplicate Time Tracker", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                desktop.MainWindow = Prompt.Create("The tracker could not open. " + error.Message, "Simplicate Time Tracker");
             }
+            base.OnFrameworkInitializationCompleted();
         }
     }
 }

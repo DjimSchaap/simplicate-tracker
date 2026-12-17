@@ -36,6 +36,8 @@ namespace SimplicateTracker
     public sealed class RunningTimer
     {
         public DateTimeOffset StartedAt { get; set; }
+        internal bool HasBooking => !string.IsNullOrWhiteSpace(ProjectId) &&
+            !string.IsNullOrWhiteSpace(ServiceId) && !string.IsNullOrWhiteSpace(TypeId);
 
         [DataMember(Name = "StartedAt", IsRequired = true)]
         private string StartedAtValue
@@ -114,7 +116,13 @@ namespace SimplicateTracker
                 return new TrackerState();
             }
 
-            byte[] data = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+            byte[] data;
+            if (OperatingSystem.IsWindows())
+                data = ProtectedData.Unprotect(encrypted, null, DataProtectionScope.CurrentUser);
+            else if (OperatingSystem.IsMacOS())
+                data = MacStateProtection.Unprotect(encrypted);
+            else
+                throw new PlatformNotSupportedException("Secure storage requires Windows or macOS.");
             try
             {
                 using (var stream = new MemoryStream(data))
@@ -144,7 +152,12 @@ namespace SimplicateTracker
                 byte[] data = stream.ToArray();
                 try
                 {
-                    encrypted = ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser);
+                    if (OperatingSystem.IsWindows())
+                        encrypted = ProtectedData.Protect(data, null, DataProtectionScope.CurrentUser);
+                    else if (OperatingSystem.IsMacOS())
+                        encrypted = MacStateProtection.Protect(data, allowKeyCreation: !File.Exists(path));
+                    else
+                        throw new PlatformNotSupportedException("Secure storage requires Windows or macOS.");
                 }
                 finally
                 {
@@ -185,7 +198,8 @@ namespace SimplicateTracker
 
     public static class TrackerClock
     {
-        internal static readonly TimeZoneInfo Amsterdam = TimeZoneInfo.FindSystemTimeZoneById("W. Europe Standard Time");
+        internal static readonly TimeZoneInfo Amsterdam = TimeZoneInfo.FindSystemTimeZoneById(
+            OperatingSystem.IsWindows() ? "W. Europe Standard Time" : "Europe/Amsterdam");
 
         public static DateTime Today(DateTimeOffset now)
         {

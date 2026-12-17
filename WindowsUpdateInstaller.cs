@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 
 namespace SimplicateTracker
 {
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     internal static class WindowsUpdateInstaller
     {
         private static readonly Guid ClientId = new Guid("FE69B5B1-A3EA-43E2-B6D9-2A2D9E13855C");

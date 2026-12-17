@@ -1,8 +1,10 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Forms;
+using Avalonia.Controls;
+using Avalonia.Threading;
 
 namespace SimplicateTracker
 {
@@ -12,56 +14,46 @@ namespace SimplicateTracker
         private readonly Action<string, Uri, string> launchUpdate;
         private readonly string updateDownloadRoot;
         private readonly CancellationTokenSource updateLifetime = new CancellationTokenSource();
-        private readonly System.Windows.Forms.Timer updateTimer = new System.Windows.Forms.Timer { Interval = 6 * 60 * 60 * 1000 };
-        private readonly Button installUpdate = Theme.Button("Install update", false);
+        private readonly DispatcherTimer updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
         private readonly Version currentVersion = typeof(MainForm).Assembly.GetName().Version;
-        private ToolStripMenuItem trayCheckForUpdates;
-        private ToolStripMenuItem trayInstallUpdate;
+        private NativeMenuItem trayCheckForUpdates;
+        private NativeMenuItem trayInstallUpdate;
         private UpdateRelease availableUpdate;
         private bool checkingUpdates;
 
-        private void AddUpdateMenuItems(ContextMenuStrip menu)
+        private void AddUpdateMenuItems(NativeMenu menu)
         {
-            trayCheckForUpdates = (ToolStripMenuItem)menu.Items.Add("Check for updates", null, async (sender, args) =>
+            trayCheckForUpdates = new NativeMenuItem("Check for updates");
+            trayCheckForUpdates.Click += async (_, _) =>
             {
                 RestoreWindow();
                 await CheckForUpdatesAsync(true);
-            });
-            trayInstallUpdate = (ToolStripMenuItem)menu.Items.Add("Install update", null, async (sender, args) =>
+            };
+            trayInstallUpdate = new NativeMenuItem("Install update");
+            trayInstallUpdate.Click += async (_, _) =>
             {
                 RestoreWindow();
                 await RunAsync(InstallUpdateAsync);
-            });
-            trayInstallUpdate.Visible = false;
-        }
-
-        private Control CreateStatusRow()
-        {
-            var footer = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = new Padding(0), ColumnCount = 2, RowCount = 1 };
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            installUpdate.Margin = new Padding(8, 2, 0, 0);
-            installUpdate.Visible = false;
-            installUpdate.Click += async (sender, args) => await RunAsync(InstallUpdateAsync);
-            footer.Controls.Add(status, 0, 0);
-            footer.Controls.Add(installUpdate, 1, 0);
-            return footer;
+            };
+            menu.Add(trayCheckForUpdates);
+            menu.Add(trayInstallUpdate);
+            installUpdate.Click += async (_, _) => await RunAsync(InstallUpdateAsync);
         }
 
         private void UpdateInstallerAvailability()
         {
             bool offered = availableUpdate != null;
             bool running = state.ActiveTimer != null;
-            trayCheckForUpdates.Enabled = !busy && !checkingUpdates;
-            trayInstallUpdate.Visible = offered;
-            trayInstallUpdate.Enabled = offered && !running && !busy && !checkingUpdates;
-            installUpdate.Visible = offered;
-            installUpdate.Enabled = trayInstallUpdate.Enabled;
+            trayCheckForUpdates.IsEnabled = !busy && !checkingUpdates;
+            trayInstallUpdate.IsVisible = offered;
+            trayInstallUpdate.IsEnabled = offered && !running && !busy && !checkingUpdates;
+            installUpdate.IsVisible = offered;
+            installUpdate.IsEnabled = trayInstallUpdate.IsEnabled;
             if (offered)
             {
                 string version = "v" + availableUpdate.Version.ToString(3);
-                trayInstallUpdate.Text = "Install update " + version;
-                installUpdate.Text = running ? version + " available after stopping" : trayInstallUpdate.Text;
+                trayInstallUpdate.Header = "Install update " + version;
+                installUpdate.Content = running ? version + " available after stopping" : trayInstallUpdate.Header;
             }
         }
 
@@ -79,10 +71,9 @@ namespace SimplicateTracker
             try
             {
                 UpdateRelease found = await releaseUpdates.FindAsync(currentVersion, lifetime);
-                if (lifetime.IsCancellationRequested || exited || IsDisposed)
+                if (lifetime.IsCancellationRequested || exited)
                     return;
 
-                bool newlyFound = found != null && (availableUpdate == null || availableUpdate.Version != found.Version);
                 availableUpdate = found;
                 if (requested)
                 {
@@ -93,23 +84,41 @@ namespace SimplicateTracker
                     else
                         SetStatus("An update is available.");
                 }
-                else if (newlyFound && !Visible)
-                {
-                    tray.ShowBalloonTip(4000, "Tracker update v" + found.Version.ToString(3),
-                        "Open the tracker when you’re ready to install the update.", ToolTipIcon.Info);
-                }
             }
             catch (Exception error)
             {
-                if (requested && !lifetime.IsCancellationRequested && !exited && !IsDisposed)
+                if (requested && !lifetime.IsCancellationRequested && !exited)
                     SetStatus(error.Message, true);
             }
             finally
             {
                 checkingUpdates = false;
-                if (!lifetime.IsCancellationRequested && !exited && !IsDisposed)
+                if (!lifetime.IsCancellationRequested && !exited)
                     UpdateInstallerAvailability();
             }
+        }
+
+        private static async Task OpenMacUpdateAsync(string path, CancellationToken token)
+        {
+            // Validate Apple's notarization ticket before opening the verified release image in Finder.
+            var assess = new ProcessStartInfo("/usr/sbin/spctl")
+            {
+                UseShellExecute = false,
+                ArgumentList = { "--assess", "--type", "open", "--context", "context:primary-signature", path }
+            };
+            using var check = Process.Start(assess);
+            if (check == null)
+                throw new InvalidOperationException("macOS could not start the disk image check.");
+            await check.WaitForExitAsync(token).WaitAsync(TimeSpan.FromSeconds(30));
+            if (check.ExitCode != 0)
+                throw new InvalidOperationException("macOS could not verify the downloaded disk image.");
+
+            using var open = Process.Start(new ProcessStartInfo("/usr/bin/open") { UseShellExecute = false, ArgumentList = { path } });
+            if (open == null)
+                throw new InvalidOperationException("macOS could not start Finder.");
+            await open.WaitForExitAsync(token).WaitAsync(TimeSpan.FromSeconds(15));
+            if (open.ExitCode != 0)
+                throw new InvalidOperationException("macOS could not open the downloaded disk image.");
         }
 
         private async Task InstallUpdateAsync()
@@ -119,32 +128,37 @@ namespace SimplicateTracker
                 return;
 
             string version = "v" + release.Version.ToString(3);
-            var answer = MessageBox.Show(this,
-                "Install " + version + "? The tracker will close when Windows Setup opens.",
-                "Install tracker update", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
-            if (answer != DialogResult.Yes)
+            string instructions = OperatingSystem.IsMacOS()
+                ? "The tracker will close. Drag the new app into Applications and choose Replace."
+                : "The tracker will close when Windows Setup opens.";
+            if (!await Prompt.ShowAsync(this, "Install " + version + "? " + instructions, "Install tracker update", confirm: true))
                 return;
 
             SetStatus("Downloading update " + version + "…");
             string directory = Path.Combine(updateDownloadRoot, "simplicate-tracker-update-" + Guid.NewGuid().ToString("N"));
             CancellationToken lifetime = updateLifetime.Token;
             string installer = null;
-            bool started = false;
+            bool installerStarted = false;
             try
             {
                 installer = await releaseUpdates.DownloadInstallerAsync(release, directory, lifetime);
-                if (lifetime.IsCancellationRequested || exited || IsDisposed)
+                if (lifetime.IsCancellationRequested || exited)
                     return;
 
-                SetStatus("Opening Windows Setup for " + version + "…");
-                launchUpdate(installer, release.DownloadUrl, release.Sha256);
-                started = true;
+                SetStatus("Opening the installer for " + version + "…");
+                if (launchUpdate != null)
+                    launchUpdate(installer, release.DownloadUrl, release.Sha256);
+                else if (OperatingSystem.IsWindows())
+                    WindowsUpdateInstaller.Start(installer, release.DownloadUrl, release.Sha256);
+                else
+                    await OpenMacUpdateAsync(installer, lifetime);
+                installerStarted = true;
                 exited = true;
                 Close();
             }
             finally
             {
-                if (!started)
+                if (!installerStarted)
                 {
                     try
                     {

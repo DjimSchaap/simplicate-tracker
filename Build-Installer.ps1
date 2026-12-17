@@ -29,15 +29,18 @@ $outputPath = (New-Item -ItemType Directory -Force -Path $OutputDirectory).FullN
 $staging = Join-Path ([System.IO.Path]::GetTempPath()) ('simplicate-tracker-build-' + [guid]::NewGuid().ToString('N'))
 [void][System.IO.Directory]::CreateDirectory($staging)
 $appBinary = Join-Path $staging 'SimplicateTimeTracker.exe'
+$x86Binary = Join-Path $staging 'SimplicateTimeTracker-x86.exe'
 
 try {
-    & (Join-Path $PSScriptRoot 'Build.ps1') -Destination $appBinary
+    & (Join-Path $PSScriptRoot 'Build.ps1') -Runtime win-x64 -Destination $appBinary
+    & (Join-Path $PSScriptRoot 'Build.ps1') -Runtime win-x86 -Destination $x86Binary
     $version = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($appBinary)
     $appVersion = "$($version.FileMajorPart).$($version.FileMinorPart).$($version.FileBuildPart)"
 
     $installerFile = Join-Path $outputPath "SimplicateTimeTracker-Setup-$appVersion.exe"
     $installerScript = Join-Path $PSScriptRoot 'installer\SimplicateTimeTracker.nsi'
-    & $compiler /WX "/DTRACKER_BINARY=$appBinary" "/DTRACKER_VERSION=$appVersion" "/DTRACKER_INSTALLER=$installerFile" $installerScript
+    & $compiler /WX "/DTRACKER_BINARY=$appBinary" "/DTRACKER_X86_BINARY=$x86Binary" `
+        "/DTRACKER_VERSION=$appVersion" "/DTRACKER_INSTALLER=$installerFile" $installerScript
     if ($LASTEXITCODE -ne 0) {
         throw "Installer compilation failed with exit code $LASTEXITCODE."
     }
@@ -45,11 +48,13 @@ try {
     if (-not (Test-Path -LiteralPath $installerFile -PathType Leaf)) {
         throw 'The compiler did not produce the expected installer.'
     }
+    if ((Get-Item -LiteralPath $installerFile).Length -gt 128MB) {
+        throw 'The installer exceeds the 128 MiB download limit of the existing Windows updater.'
+    }
 
     Write-Output $installerFile
 } finally {
-    if (Test-Path -LiteralPath $appBinary -PathType Leaf) {
-        [System.IO.File]::Delete($appBinary)
-    }
+    [System.IO.File]::Delete($appBinary)
+    [System.IO.File]::Delete($x86Binary)
     [System.IO.Directory]::Delete($staging)
 }

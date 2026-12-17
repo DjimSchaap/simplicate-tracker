@@ -1,47 +1,28 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Windows.Forms;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SimplicateTracker
 {
-    internal sealed partial class MainForm : Form, IMessageFilter
+    internal sealed partial class MainForm : Window
     {
         private readonly TrackerStore store;
         private readonly TrackerState state;
-        private readonly NotifyIcon tray;
-        private readonly ToolStripMenuItem trayStop;
-        private readonly Timer tick = new Timer { Interval = 500 };
-        private readonly ComboBox options = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, MaxDropDownItems = 12 };
-        private readonly TextBox note = new TextBox { MaxLength = 1000 };
-        private readonly Button settings = Theme.Button("Settings", false);
-        private readonly Button startStop = Theme.Button("Start", true);
-        private readonly Button editStart = Theme.Button("Edit start", false);
-        private readonly Button refresh = Theme.Button("Refresh", false);
-        private readonly Button edit = Theme.Button("Edit entry", false);
-        private readonly Button syncButton = Theme.Button("Sync entry", false);
-        private readonly Button discard = Theme.Button("Discard local entry", false);
-        private readonly Label elapsed = Theme.Label("00:00:00", Color.White, 29, FontStyle.Bold);
-        private readonly Label activity = Theme.Label("Ready", Color.FromArgb(218, 223, 246), 10);
-        private readonly Label total = Theme.Label(string.Empty, Theme.Muted, 10);
-        private readonly Label status = Theme.Label(string.Empty, Theme.Muted, 9.5f);
-        private readonly Label empty = Theme.Label(string.Empty, Theme.Muted, 11);
-        private readonly DateTimePicker workDate = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "ddd, d MMM yyyy", Width = 151 };
-        private readonly ListView entries = new ListView
-        {
-            View = View.Details,
-            FullRowSelect = true,
-            GridLines = false,
-            HideSelection = false,
-            MultiSelect = false,
-            HeaderStyle = ColumnHeaderStyle.Nonclickable,
-            ShowItemToolTips = true,
-            BorderStyle = BorderStyle.FixedSingle,
-            AccessibleName = "Daily time entries"
-        };
+        private readonly TrayIcon tray;
+        private readonly NativeMenuItem trayStop = new NativeMenuItem("Stop and save");
+        private readonly DispatcherTimer tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        private static readonly IBrush Muted = Brush.Parse("#6C7489");
+        private static readonly IBrush Danger = Brush.Parse("#B71C1C");
+        private DateTime SelectedDay => workDate.SelectedDate?.Date ?? currentDay;
+        private bool started;
 
         private SimplicateApi api;
         private ProjectBookingCatalog bookingCatalog;
@@ -63,34 +44,27 @@ namespace SimplicateTracker
             this.store = store;
             this.state = state;
             releaseUpdates = updates ?? new GitHubUpdates();
-            this.launchUpdate = launchUpdate ?? WindowsUpdateInstaller.Start;
+            this.launchUpdate = launchUpdate;
             this.updateDownloadRoot = updateDownloadRoot ?? System.IO.Path.GetTempPath();
-            Text = "Simplicate Time Tracker";
-            Font = new Font("Segoe UI", 10);
-            ForeColor = Theme.Ink;
-            BackColor = Theme.Canvas;
-            ClientSize = new Size(850, 685);
-            MinimumSize = new Size(716, 637);
-            AutoScaleMode = AutoScaleMode.Font;
-            StartPosition = FormStartPosition.CenterScreen;
-            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
+            InitializeComponent();
 
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("Open time tracker", null, (sender, args) => RestoreWindow());
-            trayStop = (ToolStripMenuItem)menu.Items.Add("Stop and save", null, async (sender, args) => await RunAsync(StopAsync));
-            menu.Items.Add(new ToolStripSeparator());
+            var open = new NativeMenuItem("Open time tracker");
+            open.Click += (_, _) => RestoreWindow();
+            trayStop.Click += async (_, _) => await RunAsync(StopAsync);
+            var quit = new NativeMenuItem("Quit");
+            quit.Click += async (_, _) => await QuitAsync();
+            var menu = new NativeMenu { open, trayStop, new NativeMenuItemSeparator() };
             AddUpdateMenuItems(menu);
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Quit", null, (sender, args) => Quit());
-            tray = new NotifyIcon { Text = Text, Icon = Icon, ContextMenuStrip = menu, Visible = true };
-            tray.MouseClick += (sender, args) => { if (args.Button == MouseButtons.Left) RestoreWindow(); };
-            tray.BalloonTipClicked += (sender, args) => RestoreWindow();
+            menu.Add(new NativeMenuItemSeparator());
+            menu.Add(quit);
+            tray = new TrayIcon { ToolTipText = Title, Icon = Icon, Menu = menu, IsVisible = true };
+            tray.Clicked += (_, _) => RestoreWindow();
+            TrayIcon.SetIcons(Application.Current, new TrayIcons { tray });
 
-            InitializeLayout();
             InitializeProjectPicker();
             currentDay = TrackerClock.Today(DateTimeOffset.UtcNow);
-            workDate.MaxDate = currentDay;
-            workDate.Value = currentDay;
+            workDate.DisplayDateEnd = currentDay;
+            workDate.SelectedDate = currentDay;
             RestoreActiveBooking();
             RenderEntries();
             UpdateClock();
@@ -99,51 +73,66 @@ namespace SimplicateTracker
             settings.Click += async (sender, args) => await RunAsync(ConfigureAsync);
             startStop.Click += async (sender, args) => await RunAsync(state.ActiveTimer == null ? (Func<Task>)StartAsync : StopAsync);
             editStart.Click += async (sender, args) => await RunAsync(EditStartAsync);
+            discardTimer.Click += async (_, _) => await RunAsync(DiscardTimerAsync);
             refresh.Click += async (sender, args) => await RunAsync(RefreshAsync);
             roundDay.Click += async (sender, args) => await RunAsync(RoundDayAsync);
             edit.Click += async (sender, args) => await RunAsync(EditAsync);
             syncButton.Click += async (sender, args) => await RunAsync(SyncSelectedAsync);
             discard.Click += async (sender, args) => await RunAsync(DiscardSelectedAsync);
-            entries.DoubleClick += async (sender, args) => { if (edit.Enabled) await RunAsync(EditAsync); };
-            entries.SelectedIndexChanged += (sender, args) => UpdateAvailability();
-            entries.SizeChanged += (sender, args) => ResizeColumns();
-            options.SelectedIndexChanged += (sender, args) =>
+            entries.DoubleTapped += async (_, _) => { if (edit.IsEnabled) await RunAsync(EditAsync); };
+            entries.SelectionChanged += (_, _) => UpdateAvailability();
+            options.SelectionChanged += (_, _) =>
             {
                 if (!updatingPickers && !busy)
                     ApplySelectedBooking();
                 UpdateAvailability();
             };
-            note.TextChanged += (sender, args) => SaveActiveNote();
-            workDate.ValueChanged += async (sender, args) =>
+            note.PropertyChanged += (_, args) =>
             {
+                if (args.Property == TextBox.TextProperty)
+                    SaveActiveNote();
+            };
+            workDate.SelectedDateChanged += async (_, _) =>
+            {
+                if (!workDate.SelectedDate.HasValue)
+                {
+                    workDate.SelectedDate = loadedDate ?? currentDay;
+                    return;
+                }
                 if (!settingDate && !busy)
                     await RunAsync(RefreshDayAsync);
             };
-            Shown += async (sender, args) =>
+            Opened += async (_, _) =>
             {
+                if (started)
+                    return;
+                started = true;
                 updateTimer.Start();
                 await Task.WhenAll(RunAsync(ConnectAtStartupAsync), CheckForUpdatesAsync(false));
             };
-            Resize += (sender, args) => { if (WindowState == FormWindowState.Minimized) Hide(); };
-            FormClosing += (sender, args) =>
+            PropertyChanged += (_, args) =>
             {
-                if (!exited && args.CloseReason == CloseReason.UserClosing)
+                if (args.Property == WindowStateProperty && WindowState == WindowState.Minimized && OperatingSystem.IsWindows())
+                    Hide();
+            };
+            Closing += (_, args) =>
+            {
+                if (!exited && args.CloseReason == WindowCloseReason.WindowClosing)
                 {
                     args.Cancel = true;
                     Hide();
                 }
             };
-            FormClosed += (sender, args) =>
+            Closed += (_, _) =>
             {
+                exited = true;
                 updateLifetime.Cancel();
-                updateTimer.Dispose();
+                updateTimer.Stop();
                 releaseUpdates.Dispose();
                 updateLifetime.Dispose();
-                tick.Dispose();
+                tick.Stop();
                 tray.Dispose();
-                menu.Dispose();
-                if (api != null)
-                    api.Dispose();
+                api?.Dispose();
             };
             tick.Tick += async (sender, args) =>
             {
@@ -153,138 +142,6 @@ namespace SimplicateTracker
             };
             updateTimer.Tick += async (sender, args) => await CheckForUpdatesAsync(false);
             tick.Start();
-        }
-
-        private void InitializeLayout()
-        {
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(22, 17, 22, 12) };
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 224));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
-
-            var heading = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0) };
-            heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            heading.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            heading.Controls.Add(Theme.Label("Simplicate Time Tracker", Theme.Ink, 19, FontStyle.Bold), 0, 0);
-            settings.Margin = new Padding(0);
-            heading.Controls.Add(settings, 1, 0);
-            layout.Controls.Add(heading, 0, 0);
-
-            var timerCard = new TableLayoutPanel
-            {
-                BackColor = Color.White, Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1,
-                Margin = new Padding(0, 0, 0, 14), Padding = new Padding(1), CellBorderStyle = TableLayoutPanelCellBorderStyle.None
-            };
-            timerCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            timerCard.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
-            timerCard.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-            var clockBar = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill, ColumnCount = 3, BackColor = Color.FromArgb(32, 29, 65),
-                Padding = new Padding(17, 0, 17, 0), Margin = new Padding(0)
-            };
-            clockBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            clockBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            clockBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            elapsed.Font = new Font("Consolas", 30, FontStyle.Regular);
-            elapsed.Anchor = AnchorStyles.Left;
-            clockBar.Controls.Add(elapsed, 0, 0);
-            activity.Dock = DockStyle.Fill;
-            activity.TextAlign = ContentAlignment.MiddleRight;
-            activity.AutoSize = false;
-            activity.AutoEllipsis = true;
-            clockBar.Controls.Add(activity, 1, 0);
-            editStart.Anchor = AnchorStyles.Right;
-            editStart.Margin = new Padding(12, 0, 0, 0);
-            editStart.AccessibleName = "Edit timer start";
-            clockBar.Controls.Add(editStart, 2, 0);
-            timerCard.Controls.Add(clockBar, 0, 0);
-
-            var inputs = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 3, Margin = new Padding(0), Padding = new Padding(17, 13, 17, 8) };
-            inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
-            inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
-            inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
-            inputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 55));
-            inputs.RowStyles.Add(new RowStyle(SizeType.Absolute, 53));
-            var projectField = SettingsDialog.Field("Project", CreateProjectEditor());
-            projectField.Margin = new Padding(0, 0, 12, 4);
-            inputs.Controls.Add(projectField, 0, 0);
-            var optionField = SettingsDialog.Field("Service and hour type", options);
-            inputs.Controls.Add(optionField, 1, 0);
-            inputs.SetColumnSpan(optionField, 2);
-            var noteField = SettingsDialog.Field("Description", note);
-            noteField.Margin = new Padding(0, 0, 12, 4);
-            inputs.Controls.Add(noteField, 0, 1);
-            inputs.SetColumnSpan(noteField, 2);
-            startStop.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
-            startStop.Margin = new Padding(0, 0, 0, 5);
-            inputs.Controls.Add(startStop, 2, 1);
-            timerCard.Controls.Add(inputs, 0, 1);
-            layout.Controls.Add(timerCard, 0, 1);
-
-            var overview = new TableLayoutPanel
-            {
-                BackColor = Color.White, Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4,
-                Padding = new Padding(17, 12, 17, 10), Margin = new Padding(0)
-            };
-            overview.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            overview.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-            overview.RowStyles.Add(new RowStyle(SizeType.Absolute, 27));
-            overview.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            overview.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
-
-            var overviewHeader = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Margin = new Padding(0) };
-            overviewHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            overviewHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            overviewHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            overviewHeader.Controls.Add(Theme.Label("Daily overview", Theme.Ink, 15, FontStyle.Bold), 0, 0);
-            workDate.AccessibleName = "Overview date";
-            workDate.Margin = new Padding(0, 3, 10, 0);
-            overviewHeader.Controls.Add(workDate, 1, 0);
-            refresh.Margin = new Padding(0);
-            overviewHeader.Controls.Add(refresh, 2, 0);
-            overview.Controls.Add(overviewHeader, 0, 0);
-            total.Margin = new Padding(0, 3, 0, 0);
-            overview.Controls.Add(total, 0, 1);
-
-            var entryPanel = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) };
-            entries.Dock = DockStyle.Fill;
-            entries.Columns.Add("Start", 58);
-            entries.Columns.Add("End", 58);
-            entries.Columns.Add("Duration", 78);
-            entries.Columns.Add("Project", 142);
-            entries.Columns.Add("Hour type", 132);
-            entries.Columns.Add("Description", 192);
-            entries.Columns.Add("Status", 99);
-            empty.AutoSize = false;
-            empty.TextAlign = ContentAlignment.MiddleCenter;
-            empty.Dock = DockStyle.Fill;
-            entryPanel.Controls.Add(entries);
-            entryPanel.Controls.Add(empty);
-            overview.Controls.Add(entryPanel, 0, 2);
-
-            var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = new Padding(0), Padding = new Padding(0, 9, 0, 0) };
-            actions.Controls.Add(edit);
-            actions.Controls.Add(syncButton);
-            actions.Controls.Add(discard);
-            var overviewActions = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = new Padding(0), ColumnCount = 2, RowCount = 1 };
-            overviewActions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            overviewActions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            overviewActions.Controls.Add(actions, 0, 0);
-            roundDay.Margin = new Padding(0, 9, 0, 0);
-            overviewActions.Controls.Add(roundDay, 1, 0);
-            overview.Controls.Add(overviewActions, 0, 3);
-            layout.Controls.Add(overview, 0, 2);
-
-            status.Dock = DockStyle.Fill;
-            status.AutoSize = false;
-            status.TextAlign = ContentAlignment.MiddleLeft;
-            status.AutoEllipsis = true;
-            layout.Controls.Add(CreateStatusRow(), 0, 3);
-            Controls.Add(layout);
         }
 
         private async Task RunAsync(Func<Task> action)
@@ -305,7 +162,7 @@ namespace SimplicateTracker
             finally
             {
                 busy = false;
-                if (!exited && !IsDisposed)
+                if (!exited)
                 {
                     UpdateClock();
                     UpdateAvailability();
@@ -327,44 +184,42 @@ namespace SimplicateTracker
 
         private async Task ConfigureAsync()
         {
-            using (var dialog = new SettingsDialog(state.Settings, state.RoundToFiveMinutes))
+            var dialog = new SettingsDialog(state.Settings, state.RoundToFiveMinutes);
+            if (!await dialog.ShowDialog<bool>(this))
+                return;
+
+            ConnectionSettings prior = state.Settings;
+            ConnectionSettings next = dialog.Settings;
+            if (prior != null && (state.ActiveTimer != null || state.Pending.Count != 0) &&
+                (prior.Tenant != next.Tenant || prior.EmployeeId != next.EmployeeId))
+                throw new InvalidOperationException("Finish the running timer and resolve unsynced entries before changing the workspace or employee.");
+
+            bool reconnect = api == null || prior == null || prior.Tenant != next.Tenant || prior.EmployeeId != next.EmployeeId ||
+                prior.Key != next.Key || prior.Secret != next.Secret;
+            var replacement = reconnect ? new SimplicateApi(next.Tenant, next.Key, next.Secret) : null;
+            bool priorRounding = state.RoundToFiveMinutes;
+            state.Settings = next;
+            state.RoundToFiveMinutes = dialog.RoundToFiveMinutes;
+            try
             {
-                if (dialog.ShowDialog(this) != DialogResult.OK)
-                    return;
-
-                ConnectionSettings prior = state.Settings;
-                ConnectionSettings next = dialog.Settings;
-                if (prior != null && (state.ActiveTimer != null || state.Pending.Count != 0) &&
-                    (prior.Tenant != next.Tenant || prior.EmployeeId != next.EmployeeId))
-                    throw new InvalidOperationException("Finish the running timer and resolve unsynced entries before changing the workspace or employee.");
-
-                bool reconnect = api == null || prior == null || prior.Tenant != next.Tenant || prior.EmployeeId != next.EmployeeId ||
-                    prior.Key != next.Key || prior.Secret != next.Secret;
-                var replacement = reconnect ? new SimplicateApi(next.Tenant, next.Key, next.Secret) : null;
-                bool priorRounding = state.RoundToFiveMinutes;
-                state.Settings = next;
-                state.RoundToFiveMinutes = dialog.RoundToFiveMinutes;
-                try
-                {
-                    store.Save(state);
-                }
-                catch
-                {
-                    state.Settings = prior;
-                    state.RoundToFiveMinutes = priorRounding;
-                    if (replacement != null)
-                        replacement.Dispose();
-                    throw;
-                }
-                if (!reconnect)
-                {
-                    SetStatus("Settings saved.");
-                    return;
-                }
-                if (api != null)
-                    api.Dispose();
-                api = replacement;
+                store.Save(state);
             }
+            catch
+            {
+                state.Settings = prior;
+                state.RoundToFiveMinutes = priorRounding;
+                if (replacement != null)
+                    replacement.Dispose();
+                throw;
+            }
+            if (!reconnect)
+            {
+                SetStatus("Settings saved.");
+                return;
+            }
+            if (api != null)
+                api.Dispose();
+            api = replacement;
 
             remote.Clear();
             loadedDate = null;
@@ -416,7 +271,7 @@ namespace SimplicateTracker
                 if (state.ActiveTimer == null)
                     throw;
                 RestoreActiveBooking();
-                throw new InvalidOperationException(error.Message + " The timer kept its current booking.", error);
+                throw new InvalidOperationException(error.Message + " The timer is still running.", error);
             }
         }
 
@@ -454,7 +309,7 @@ namespace SimplicateTracker
             DateTime firstDay = running == null ? day : TrackerClock.Today(running.StartedAt);
             List<BookingOption> result = bookingCatalog.Options(project.Id, firstDay, day);
 
-            bool isCurrentProject = running != null && project.Id == running.ProjectId;
+            bool isCurrentProject = running?.HasBooking == true && project.Id == running.ProjectId;
             if (running != null && !isCurrentProject && result.Count == 0)
             {
                 RestoreActiveBooking();
@@ -465,7 +320,8 @@ namespace SimplicateTracker
             updatingPickers = true;
             try
             {
-                options.Items.AddRange(result.OrderBy(option => option.ServiceName).ThenBy(option => option.TypeName).Cast<object>().ToArray());
+                foreach (var choice in result.OrderBy(option => option.ServiceName).ThenBy(option => option.TypeName))
+                    options.Items.Add(choice);
                 optionsProjectId = project.Id;
                 optionsStartDate = firstDay;
                 optionsDate = day;
@@ -505,13 +361,17 @@ namespace SimplicateTracker
             updatingPickers = true;
             try
             {
-                var project = projectCatalog.FirstOrDefault(candidate => candidate.Id == running.ProjectId) ?? RecordedProject(running);
-                SetCommittedProject(project);
+                var project = projectCatalog.FirstOrDefault(candidate => candidate.Id == running.ProjectId);
+                SetCommittedProject(project ?? (running.HasBooking ? RecordedProject(running) : null));
                 options.Items.Clear();
                 optionsProjectId = null;
-                savedBookingOption = SavedBooking(running);
-                options.Items.Add(savedBookingOption);
-                options.SelectedItem = savedBookingOption;
+                savedBookingOption = null;
+                if (running.HasBooking)
+                {
+                    savedBookingOption = SavedBooking(running);
+                    options.Items.Add(savedBookingOption);
+                    options.SelectedItem = savedBookingOption;
+                }
                 note.Text = running.Note ?? string.Empty;
             }
             finally
@@ -522,7 +382,7 @@ namespace SimplicateTracker
 
         private static Project RecordedProject(RunningTimer running)
         {
-            return new Project { Id = running.ProjectId, Name = running.ProjectName };
+            return new Project { Id = running.ProjectId, Name = running.ProjectName ?? running.ProjectId };
         }
 
         private static BookingOption SavedBooking(RunningTimer running)
@@ -531,9 +391,9 @@ namespace SimplicateTracker
             {
                 ProjectId = running.ProjectId,
                 ServiceId = running.ServiceId,
-                ServiceName = running.ServiceName,
+                ServiceName = running.ServiceName ?? running.ServiceId,
                 TypeId = running.TypeId,
-                TypeName = running.TypeName
+                TypeName = running.TypeName ?? running.TypeId
             };
         }
 
@@ -551,7 +411,7 @@ namespace SimplicateTracker
 
         private async Task LoadDayAsync()
         {
-            DateTime requested = workDate.Value.Date;
+            DateTime requested = SelectedDay;
             List<HourEntry> result = await api.GetHoursAsync(state.Settings.EmployeeId, requested);
             loadedDate = requested;
             remote = result;
@@ -561,14 +421,14 @@ namespace SimplicateTracker
         private async Task ChangeDayAsync()
         {
             DateTime today = TrackerClock.Today(DateTimeOffset.UtcNow);
-            bool followToday = workDate.Value.Date == currentDay;
+            bool followToday = SelectedDay == currentDay;
             currentDay = today;
             settingDate = true;
             try
             {
-                workDate.MaxDate = today;
+                workDate.DisplayDateEnd = today;
                 if (followToday)
-                    workDate.Value = today;
+                    workDate.SelectedDate = today;
             }
             finally
             {
@@ -582,29 +442,50 @@ namespace SimplicateTracker
 
         private async Task StartAsync()
         {
+            if (api == null || state.ActiveTimer != null)
+                return;
+
             DateTimeOffset now = DateTimeOffset.UtcNow;
-            if (optionsDate != TrackerClock.Today(now))
+            if (SelectedProject() != null && optionsDate != TrackerClock.Today(now))
             {
                 await LoadProjectsAndOptionsAsync();
                 now = DateTimeOffset.UtcNow;
             }
             var project = SelectedProject();
             var option = options.SelectedItem as BookingOption;
-            if (!IsAvailableBooking(project, option))
-                throw new InvalidOperationException("Select a project, service, and hour type first.");
+            if (option != null && project != null && !IsAvailableBooking(project, option))
+                throw new InvalidOperationException("Refresh the available hour types for this project.");
 
-            SaveActiveTimer(new RunningTimer
+            var timer = new RunningTimer
             {
                 StartedAt = now,
-                ProjectId = project.Id,
-                ProjectName = project.Name,
-                ServiceId = option.ServiceId,
-                ServiceName = option.ServiceName,
-                TypeId = option.TypeId,
-                TypeName = option.TypeName,
                 Note = note.Text
-            });
-            SetStatus("Timer running. You can close the window and reopen it from the tray.");
+            };
+            if (project != null)
+                SetBooking(timer, project, option);
+            SaveActiveTimer(timer);
+
+            if (project == null)
+            {
+                // A partially typed search can still have the previous project's options.
+                SetCommittedProject(null);
+                LoadOptions();
+                return;
+            }
+            if (!timer.HasBooking)
+                SetReadyStatus();
+            else
+                SetStatus(OperatingSystem.IsMacOS() ? "Timer running. Reopen the tracker from the menu bar." : "Timer running. Reopen the tracker from the tray.");
+        }
+
+        private static void SetBooking(RunningTimer timer, Project project, BookingOption option)
+        {
+            timer.ProjectId = project.Id;
+            timer.ProjectName = project.Name;
+            timer.ServiceId = option?.ServiceId;
+            timer.ServiceName = option?.ServiceName;
+            timer.TypeId = option?.TypeId;
+            timer.TypeName = option?.TypeName;
         }
 
         private bool ApplySelectedBooking()
@@ -612,27 +493,27 @@ namespace SimplicateTracker
             RunningTimer running = state.ActiveTimer;
             var project = SelectedProject();
             var option = options.SelectedItem as BookingOption;
-            if (running == null || MatchesBooking(running, option) || !IsAvailableBooking(project, option))
+            if (running == null || project == null || MatchesBooking(running, option))
+                return true;
+
+            bool projectOnly = !running.HasBooking && option == null &&
+                project.Id == optionsProjectId && project.Id != running.ProjectId;
+            if (!projectOnly && !IsAvailableBooking(project, option))
                 return true;
 
             try
             {
-                ChangeActiveTimer(next =>
-                {
-                    next.ProjectId = project.Id;
-                    next.ProjectName = project.Name;
-                    next.ServiceId = option.ServiceId;
-                    next.ServiceName = option.ServiceName;
-                    next.TypeId = option.TypeId;
-                    next.TypeName = option.TypeName;
-                });
-                SetStatus("Booking updated for the running timer.");
+                ChangeActiveTimer(next => SetBooking(next, project, option));
+                if (projectOnly)
+                    SetReadyStatus();
+                else
+                    SetStatus("Booking updated for the running timer.");
                 return true;
             }
             catch (Exception error)
             {
                 RestoreActiveBooking();
-                SetStatus("The booking could not be saved on this PC. " + error.Message, true);
+                SetStatus("The booking could not be saved on this device. " + error.Message, true);
                 return false;
             }
         }
@@ -652,29 +533,26 @@ namespace SimplicateTracker
                 updatingPickers = true;
                 note.Text = running.Note ?? string.Empty;
                 updatingPickers = false;
-                SetStatus("The description could not be saved on this PC. " + error.Message, true);
+                SetStatus("The description could not be saved on this device. " + error.Message, true);
             }
         }
 
-        private Task EditStartAsync()
+        private async Task EditStartAsync()
         {
             RunningTimer running = state.ActiveTimer;
-            if (running == null || !CanStop())
-                return Task.FromResult(0);
+            if (running == null || (running.HasBooking && !CanStop()))
+                return;
 
-            DateTimeOffset startedAt;
-            using (var dialog = new ActiveTimerDialog(running.StartedAt))
-            {
-                if (dialog.ShowDialog(this) != DialogResult.OK)
-                    return Task.FromResult(0);
-                startedAt = dialog.StartedAt;
-            }
+            var dialog = new ActiveTimerDialog(running.StartedAt);
+            if (!await dialog.ShowDialog<bool>(this))
+                return;
+            DateTimeOffset startedAt = dialog.StartedAt;
             if (startedAt == running.StartedAt)
-                return Task.FromResult(0);
+                return;
 
             DateTime previousDay = TrackerClock.Today(running.StartedAt);
             DateTime newDay = TrackerClock.Today(startedAt);
-            if (newDay < previousDay)
+            if (running.HasBooking && newDay < previousDay)
             {
                 if (bookingCatalog == null)
                     throw new InvalidOperationException("Refresh the available projects before moving the timer start to an earlier date.");
@@ -687,7 +565,6 @@ namespace SimplicateTracker
             if (newDay != previousDay && bookingCatalog != null)
                 LoadBookingChoicesForCurrentDates();
             SetStatus("Timer start updated.");
-            return Task.FromResult(0);
         }
 
         private void ChangeActiveTimer(Action<RunningTimer> editTimer)
@@ -724,6 +601,21 @@ namespace SimplicateTracker
             }
         }
 
+        private async Task DiscardTimerAsync()
+        {
+            if (state.ActiveTimer == null || state.ActiveTimer.HasBooking)
+                return;
+            if (!await Prompt.ShowAsync(this, "Discard the running timer and its description? You will lose the elapsed time.",
+                "Discard timer", confirm: true))
+                return;
+
+            SaveActiveTimer(null);
+            note.Text = string.Empty;
+            if (bookingCatalog != null)
+                LoadBookingChoicesForCurrentDates();
+            SetStatus("Timer discarded.");
+        }
+
         private async Task StopAsync()
         {
             RunningTimer running = state.ActiveTimer;
@@ -757,7 +649,7 @@ namespace SimplicateTracker
             }
             if (api == null)
             {
-                SaveIssue("Time kept on this PC. Connect to Simplicate to sync it.");
+                SaveIssue("Time kept on this device. Connect to Simplicate to sync it.");
                 return;
             }
 
@@ -794,7 +686,7 @@ namespace SimplicateTracker
             if (saveError == null)
                 SetStatus("Saved " + FormatMinutes(stopped.Sum(item => item.Minutes)) + " to Simplicate.");
             else
-                SaveIssue("Unsynced time kept on this PC. " + saveError);
+                SaveIssue("Unsynced time kept on this device. " + saveError);
         }
 
         private async Task SyncSelectedAsync()
@@ -817,10 +709,10 @@ namespace SimplicateTracker
                     }
                     if (result == SyncCheckResult.NotFound)
                     {
-                        var answer = MessageBox.Show(this,
+                        bool answer = await Prompt.ShowAsync(this,
                             "No matching new entry appeared in Simplicate. Check your timesheet before retrying. Try the save again?",
-                            "Retry time entry", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
-                        if (answer != DialogResult.Yes)
+                            "Retry time entry", confirm: true);
+                        if (!answer)
                         {
                             SetStatus(pending.Error, true);
                             return;
@@ -858,7 +750,7 @@ namespace SimplicateTracker
                 return;
 
             HourEntry original = saved ?? TrackerSync.ToHourEntry(pending);
-            using (var dialog = new EditDialog(original, async (start, end, description) =>
+            var dialog = new EditDialog(original, async (start, end, description) =>
             {
                 const string timestamp = "yyyy-MM-dd HH:mm:ss";
                 var correction = new HourEntry
@@ -884,18 +776,16 @@ namespace SimplicateTracker
                 if (round)
                     correction = await RoundCorrectionAsync(correction);
                 await SaveCorrectionAsync(correction, saved, round);
-            }))
-            {
-                if (dialog.ShowDialog(this) != DialogResult.OK)
-                    return;
-            }
+            });
+            if (!await dialog.ShowDialog<bool>(this))
+                return;
 
             if (pending == null)
                 await ReloadAfterSaveAsync("Correction saved in Simplicate.");
             else
             {
                 RenderEntries();
-                SetStatus("Correction kept on this PC. Select Sync entry to send it to Simplicate.");
+                SetStatus("Correction kept on this device. Select Sync entry to send it to Simplicate.");
             }
         }
 
@@ -954,17 +844,17 @@ namespace SimplicateTracker
                 throw new InvalidOperationException("The correction could not be confirmed. Refresh the entry before trying again.");
         }
 
-        private Task DiscardSelectedAsync()
+        private async Task DiscardSelectedAsync()
         {
             var pending = SelectedItem() as PendingEntry;
             if (pending == null)
-                return Task.FromResult(0);
+                return;
 
-            DialogResult answer = MessageBox.Show(this,
+            bool answer = await Prompt.ShowAsync(this,
                 "Discard this entry from the app? Any entry already saved in Simplicate will still be there.",
-                "Discard local entry", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
-            if (answer != DialogResult.Yes)
-                return Task.FromResult(0);
+                "Discard local entry", confirm: true);
+            if (!answer)
+                return;
 
             int position = state.Pending.IndexOf(pending);
             state.Pending.RemoveAt(position);
@@ -979,7 +869,6 @@ namespace SimplicateTracker
             }
             RenderEntries();
             SetStatus("Local entry discarded.");
-            return Task.FromResult(0);
         }
 
         private async Task ReloadAfterSaveAsync(string success)
@@ -998,7 +887,7 @@ namespace SimplicateTracker
 
         private void RenderEntries()
         {
-            DateTime visible = workDate.Value.Date;
+            DateTime visible = SelectedDay;
             List<PendingEntry> local = state.Pending.Where(item => item.WorkDate == visible).ToList();
             List<HourEntry> saved = loadedDate == visible ? remote : new List<HourEntry>();
             object selected = SelectedItem();
@@ -1015,21 +904,13 @@ namespace SimplicateTracker
                 .ThenBy(item => OverviewTime(item.Hour, item.Hour.EndDate) ?? DateTime.MaxValue)
                 .ThenBy(item => item.Hour.ProjectName);
 
-            entries.BeginUpdate();
-            try
-            {
-                entries.Items.Clear();
-                foreach (var item in rows)
-                    AddRow(item.Hour, item.Tag, item.Status, item.Detail, selectedId);
-            }
-            finally
-            {
-                entries.EndUpdate();
-            }
+            entries.Items.Clear();
+            foreach (var item in rows)
+                AddRow(item.Hour, item.Tag, item.Status, item.Detail, selectedId);
 
             bool hasEntries = entries.Items.Count != 0;
-            entries.Visible = hasEntries;
-            empty.Visible = !hasEntries;
+            entries.IsVisible = hasEntries;
+            empty.IsVisible = !hasEntries;
             if (state.Settings == null)
                 empty.Text = "Connect Simplicate in Settings to see your time entries here.";
             else if (loadedDate == visible)
@@ -1050,20 +931,29 @@ namespace SimplicateTracker
             string booking = string.Join(" / ", new[] { hour.ProjectName, hour.ServiceName, hour.TypeName }
                 .Where(value => !string.IsNullOrWhiteSpace(value)));
             string description = (hour.Note ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ");
-            var row = new ListViewItem(new[]
+            var values = new[]
             {
                 FormatOverviewTime(hour, hour.StartDate), FormatOverviewTime(hour, hour.EndDate), FormatMinutes(hour.Minutes),
                 hour.ProjectName, hour.TypeName, description, syncState
-            })
-            {
-                Tag = tag,
-                ToolTipText = string.IsNullOrWhiteSpace(detail) ? booking : detail,
-                UseItemStyleForSubItems = false
             };
-            row.SubItems[6].ForeColor = tag is PendingEntry ? Theme.Danger : Theme.Muted;
+            var cells = new Grid { ColumnDefinitions = new ColumnDefinitions("56,56,74,3*,2.5*,3.5*,98") };
+            for (int i = 0; i < values.Length; i++)
+            {
+                var cell = new TextBlock
+                {
+                    Text = values[i], TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 6, 0)
+                };
+                if (i == 6)
+                    cell.Foreground = tag is PendingEntry ? Danger : Muted;
+                Grid.SetColumn(cell, i);
+                cells.Children.Add(cell);
+            }
+            var row = new ListBoxItem { Content = cells, Tag = tag };
+            ToolTip.SetTip(row, string.Join("\n", new[] { booking, description, detail }.Where(value => !string.IsNullOrWhiteSpace(value))));
+            AutomationProperties.SetName(row, string.Join(" ", values));
             entries.Items.Add(row);
             if (selectedId != null && EntryKey(tag) == selectedId)
-                row.Selected = true;
+                entries.SelectedItem = row;
         }
 
         private static DateTime? OverviewTime(HourEntry hour, string value)
@@ -1089,24 +979,7 @@ namespace SimplicateTracker
 
         private object SelectedItem()
         {
-            return entries.SelectedItems.Count == 0 ? null : entries.SelectedItems[0].Tag;
-        }
-
-        private void ResizeColumns()
-        {
-            if (entries.Columns.Count < 7)
-                return;
-            int width = entries.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4;
-            if (width < 380)
-                return;
-            entries.Columns[0].Width = 58;
-            entries.Columns[1].Width = 58;
-            entries.Columns[2].Width = 78;
-            entries.Columns[6].Width = 99;
-            int flexible = width - entries.Columns[0].Width - entries.Columns[1].Width - entries.Columns[2].Width - entries.Columns[6].Width;
-            entries.Columns[3].Width = flexible * 30 / 100;
-            entries.Columns[4].Width = flexible * 28 / 100;
-            entries.Columns[5].Width = flexible - entries.Columns[3].Width - entries.Columns[4].Width;
+            return (entries.SelectedItem as ListBoxItem)?.Tag;
         }
 
         private bool IsAvailableBooking(Project project, BookingOption option)
@@ -1122,7 +995,7 @@ namespace SimplicateTracker
         {
             RunningTimer running = state.ActiveTimer;
             var project = SelectedProject();
-            return running != null && project != null && running.ProjectId == project.Id &&
+            return running?.HasBooking == true && project != null && running.ProjectId == project.Id &&
                 MatchesBooking(running, options.SelectedItem as BookingOption);
         }
 
@@ -1137,31 +1010,35 @@ namespace SimplicateTracker
             bool connected = api != null;
             var project = SelectedProject();
             bool canStop = running && CanStop();
+            bool unassigned = state.ActiveTimer?.HasBooking == false;
             bool hasSelectableOptions = options.Items.Count > (savedBookingOption == null ? 0 : 1);
-            settings.Enabled = !busy;
-            workDate.Enabled = !busy;
-            refresh.Enabled = !busy && connected;
-            projectEditor.Enabled = !busy && connected;
-            if (!projectEditor.Enabled)
+            settings.IsEnabled = !busy;
+            workDate.IsEnabled = !busy;
+            refresh.IsEnabled = !busy && connected;
+            projectEditor.IsEnabled = !busy && connected;
+            if (!projectEditor.IsEnabled)
                 HideProjectResults();
-            options.Enabled = !busy && connected && hasSelectableOptions && project != null && optionsProjectId == project.Id;
-            note.Enabled = !busy && (running || connected);
-            editStart.Visible = running;
-            editStart.Enabled = !busy && canStop;
-            startStop.Text = running ? "Stop and save" : "Start";
-            startStop.Enabled = !busy && (running ? canStop : IsAvailableBooking(project, options.SelectedItem as BookingOption));
-            trayStop.Enabled = !busy && canStop;
+            options.IsEnabled = !busy && connected && hasSelectableOptions && project != null && optionsProjectId == project.Id;
+            note.IsEnabled = !busy && (running || connected);
+            editStart.IsVisible = running;
+            editStart.IsEnabled = !busy && (unassigned || canStop);
+            discardTimer.IsVisible = unassigned;
+            discardTimer.IsEnabled = !busy && unassigned;
+            runningIndicator.IsVisible = running;
+            startStop.Content = running ? "Stop and save" : "Start";
+            startStop.IsEnabled = !busy && (running ? canStop : connected);
+            trayStop.IsEnabled = !busy && canStop;
 
             object selected = SelectedItem();
             var pending = selected as PendingEntry;
             var saved = selected as HourEntry;
-            edit.Enabled = !busy && ((pending != null && !TrackerSync.NeedsCheck(pending)) || (connected && saved != null && saved.IsEditable));
-            syncButton.Visible = pending != null;
-            syncButton.Enabled = !busy && connected && pending != null;
-            syncButton.Text = pending != null && TrackerSync.NeedsCheck(pending) ? "Check save" : "Sync entry";
-            discard.Visible = pending != null;
-            discard.Enabled = !busy && pending != null;
-            roundDay.Enabled = !busy && connected;
+            edit.IsEnabled = !busy && ((pending != null && !TrackerSync.NeedsCheck(pending)) || (connected && saved != null && saved.IsEditable));
+            syncButton.IsVisible = pending != null;
+            syncButton.IsEnabled = !busy && connected && pending != null;
+            syncButton.Content = pending != null && TrackerSync.NeedsCheck(pending) ? "Check save" : "Sync entry";
+            discard.IsVisible = pending != null;
+            discard.IsEnabled = !busy && pending != null;
+            roundDay.IsEnabled = !busy && connected;
             UpdateInstallerAvailability();
         }
 
@@ -1172,8 +1049,7 @@ namespace SimplicateTracker
             {
                 elapsed.Text = "00:00:00";
                 activity.Text = state.Settings == null ? "Connect Simplicate to start" : "Ready";
-                if (tray.Text != Text)
-                    tray.Text = Text;
+                tray.ToolTipText = availableUpdate == null ? Title : "Update available · v" + availableUpdate.Version.ToString(3);
                 return;
             }
 
@@ -1181,9 +1057,9 @@ namespace SimplicateTracker
             if (span < TimeSpan.Zero)
                 span = TimeSpan.Zero;
             elapsed.Text = string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}:{2:00}", (long)span.TotalHours, span.Minutes, span.Seconds);
-            activity.Text = string.Join("  ·  ", new[] { active.ProjectName, active.TypeName, active.Note }
+            activity.Text = string.Join("  ·  ", new[] { active.ProjectName ?? "No project selected", active.TypeName, active.Note }
                 .Where(value => !string.IsNullOrWhiteSpace(value)));
-            tray.Text = "Simplicate timer  " + elapsed.Text;
+            tray.ToolTipText = "Simplicate timer  " + elapsed.Text;
         }
 
         private static string FormatMinutes(int minutes)
@@ -1194,7 +1070,7 @@ namespace SimplicateTracker
         private void SetReadyStatus()
         {
             if (state.ActiveTimer != null && !CanStop())
-                SetStatus("Select a project and hour type to finish changing your booking.");
+                SetStatus("Timer running. Choose a project and hour type before you stop and save.");
             else if (state.ActiveTimer != null && savedBookingOption != null && ReferenceEquals(options.SelectedItem, savedBookingOption))
                 SetStatus("The timer is using its saved booking. Refresh to reload available hour types.");
             else if (projectCatalog.Count == 0)
@@ -1208,26 +1084,29 @@ namespace SimplicateTracker
         private void SaveIssue(string message)
         {
             SetStatus(message, true);
-            if (!Visible)
-                tray.ShowBalloonTip(4000, "Simplicate Time Tracker", "Some time is still on this PC. Open the tracker to check the save.", ToolTipIcon.Warning);
+            if (!IsVisible)
+                RestoreWindow();
         }
 
         private void SetStatus(string message, bool error = false)
         {
             status.Text = message;
-            status.ForeColor = error ? Theme.Danger : Theme.Muted;
-            status.AccessibleDescription = message;
+            status.Foreground = error ? Danger : Muted;
+            ToolTip.SetTip(status, message);
         }
 
         internal void RestoreWindow()
         {
-            Show();
-            if (WindowState == FormWindowState.Minimized)
-                WindowState = FormWindowState.Normal;
+            if (exited)
+                return;
+            if (!IsVisible)
+                Show();
+            if (WindowState == WindowState.Minimized)
+                WindowState = WindowState.Normal;
             Activate();
         }
 
-        private void Quit()
+        private async Task QuitAsync()
         {
             if (busy)
             {
@@ -1235,10 +1114,13 @@ namespace SimplicateTracker
                 SetStatus("Wait for the current operation to finish, then quit.");
                 return;
             }
-            if (state.ActiveTimer != null && MessageBox.Show(
-                "The start time is saved. The timer will still count elapsed time when you reopen the tracker. Quit?",
-                "Timer still running", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
-                return;
+            if (state.ActiveTimer != null)
+            {
+                RestoreWindow();
+                if (!await Prompt.ShowAsync(this, "The timer will keep counting when you reopen the tracker. Quit?",
+                    "Timer still running", confirm: true))
+                    return;
+            }
 
             exited = true;
             Close();

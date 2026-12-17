@@ -1,83 +1,55 @@
 using System;
-using System.Drawing;
 using System.Globalization;
-using System.Windows.Forms;
+using Avalonia.Controls;
+using Avalonia.Layout;
 
 namespace SimplicateTracker
 {
-    internal sealed class ActiveTimerDialog : Form
+    internal sealed class ActiveTimerDialog : TrackerDialog
     {
-        private readonly DateTimePicker datePicker = new DateTimePicker
+        private readonly CalendarDatePicker datePicker = new CalendarDatePicker
         {
-            Format = DateTimePickerFormat.Custom,
-            CustomFormat = "ddd, d MMM yyyy"
+            SelectedDateFormat = CalendarDatePickerFormat.Custom,
+            CustomDateFormatString = "ddd, d MMM yyyy",
+            HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        private readonly TextBox startTime = new TextBox();
-        private readonly Label message = Theme.Label(string.Empty, Theme.Danger, 9.5f);
-        private readonly Button save = Theme.Button("Save start", true);
+        private readonly TextBox startTime = new TextBox { Watermark = "HH:mm" };
         private readonly DateTimeOffset originalStart;
 
         internal DateTimeOffset StartedAt { get; private set; }
 
-        internal ActiveTimerDialog(DateTimeOffset originalStart)
+        internal ActiveTimerDialog(DateTimeOffset originalStart) : base("Edit timer start", 390, "Save start")
         {
             this.originalStart = originalStart;
             DateTimeOffset localStart = TimeZoneInfo.ConvertTime(originalStart, TrackerClock.Amsterdam);
-            datePicker.Value = localStart.Date;
+            datePicker.SelectedDate = localStart.Date;
             startTime.Text = localStart.ToString("HH:mm", CultureInfo.InvariantCulture);
 
-            Text = "Edit timer start";
-            Font = new Font("Segoe UI", 10);
-            ForeColor = Theme.Ink;
-            BackColor = Color.White;
-            ClientSize = new Size(380, 246);
-            AutoScaleMode = AutoScaleMode.Font;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            StartPosition = FormStartPosition.CenterParent;
-            MinimizeBox = false;
-            MaximizeBox = false;
-            ShowInTaskbar = false;
-
-            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 1, RowCount = 5 };
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            foreach (int height in new[] { 31, 49, 49 })
-                grid.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
-            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-            grid.Controls.Add(Theme.Label("Edit timer start", Theme.Ink, 15, FontStyle.Bold), 0, 0);
-            grid.Controls.Add(SettingsDialog.Field("Start date (Amsterdam)", datePicker), 0, 1);
-            grid.Controls.Add(SettingsDialog.Field("Start time (24-hour HH:mm)", startTime), 0, 2);
-            message.AutoSize = false;
-            message.Dock = DockStyle.Fill;
-            grid.Controls.Add(message, 0, 3);
-
-            var cancel = Theme.Button("Cancel", false);
-            cancel.DialogResult = DialogResult.Cancel;
-            var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Margin = new Padding(0) };
-            save.Margin = new Padding(0);
-            actions.Controls.Add(save);
-            actions.Controls.Add(cancel);
-            grid.Controls.Add(actions, 0, 4);
-            Controls.Add(grid);
-            AcceptButton = save;
-            CancelButton = cancel;
-            save.Click += (sender, args) => Complete();
-            datePicker.ValueChanged += (sender, args) => message.Text = string.Empty;
-            startTime.TextChanged += (sender, args) => message.Text = string.Empty;
+            Fields.Children.Add(Field("Start date (Amsterdam)", datePicker));
+            Fields.Children.Add(Field("Start time (24-hour HH:mm)", startTime));
+            SaveButton.Click += (sender, args) => Complete();
+            datePicker.SelectedDateChanged += (sender, args) => SetMessage(string.Empty);
+            startTime.TextChanged += (sender, args) => SetMessage(string.Empty);
         }
 
         private void Complete()
         {
+            if (!datePicker.SelectedDate.HasValue)
+            {
+                SetMessage("Choose a start date.", true);
+                return;
+            }
+
             DateTimeOffset selected;
             string error;
-            if (!TryResolveStart(datePicker.Value.Date, startTime.Text, originalStart, DateTimeOffset.UtcNow, out selected, out error))
+            if (!TryResolveStart(datePicker.SelectedDate.Value.Date, startTime.Text, originalStart, DateTimeOffset.UtcNow, out selected, out error))
             {
-                message.Text = error;
+                SetMessage(error, true);
                 return;
             }
 
             StartedAt = selected;
-            DialogResult = DialogResult.OK;
+            Close(true);
         }
 
         internal static bool TryResolveStart(DateTime date, string input, DateTimeOffset originalStart, DateTimeOffset now,

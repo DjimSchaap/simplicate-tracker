@@ -5,9 +5,9 @@ using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
 
 namespace SimplicateTracker
 {
@@ -361,10 +361,9 @@ namespace SimplicateTracker
             bool isWrite = body != null;
             using (var request = new HttpRequestMessage(method, path))
             {
-                var json = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
                 if (isWrite)
                 {
-                    request.Content = new StringContent(json.Serialize(body), Encoding.UTF8, "application/json");
+                    request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
                 }
 
                 try
@@ -382,7 +381,7 @@ namespace SimplicateTracker
                         }
 
                         string content = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                        return json.DeserializeObject(content) as IDictionary<string, object>;
+                        return ApiJson.ParseObject(content, 8 * 1024 * 1024);
                     }
                 }
                 catch (HttpRequestException)
@@ -392,6 +391,10 @@ namespace SimplicateTracker
                 catch (OperationCanceledException)
                 {
                     throw new SimplicateApiException("The Simplicate request timed out. Check your connection.", 0, isWrite);
+                }
+                catch (JsonException)
+                {
+                    throw UnreadableResponse();
                 }
                 catch (ArgumentException)
                 {

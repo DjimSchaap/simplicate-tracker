@@ -1,4 +1,4 @@
-name: Windows release
+name: Desktop release
 
 on:
   push:
@@ -11,57 +11,137 @@ on:
         required: true
         type: string
 
-jobs:
-  release:
-    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.deleted }}
-    runs-on: windows-2025
-    permissions:
-      contents: write
-    concurrency:
-      group: windows-release-${{ inputs.tag || github.ref_name }}
-      cancel-in-progress: false
-    env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-    defaults:
-      run:
-        shell: pwsh
+permissions:
+  contents: read
 
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+concurrency:
+  group: desktop-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.deleted }}
+    runs-on: ubuntu-latest
     steps:
       - name: Validate release tag
         run: |
-          if ($env:RELEASE_TAG -cnotmatch '\Av(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\z') {
-              throw 'Use an installer release tag in the form vX.Y.Z, for example v1.1.0.'
-          }
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Use a tag in the form vX.Y.Z." >&2
+            exit 1
+          fi
 
+  windows:
+    needs: validate
+    runs-on: windows-2025
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: refs/tags/${{ env.RELEASE_TAG }}
-
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
       - name: Install NSIS
-        run: |
-          choco install nsis --version=3.12.0 --yes --no-progress
-          if ($LASTEXITCODE -ne 0) {
-              throw "NSIS installation failed with exit code $LASTEXITCODE."
-          }
-
+        run: choco install nsis --version=3.12.0 --yes --no-progress
       - name: Build Windows installer
-        id: build
+        run: ./Build-Installer.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: dist/*.exe
+          if-no-files-found: error
+          compression-level: 0
+
+  macos:
+    needs: validate
+    runs-on: macos-26
+    outputs:
+      signed: ${{ steps.notarize.outputs.signed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Set up Apple signing on the temporary runner
+        env:
+          CERTIFICATE: ${{ secrets.MAC_CERTIFICATE_BASE64 }}
+          PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.MAC_NOTARY_KEY_BASE64 }}
+          KEY_ID: ${{ secrets.MAC_NOTARY_KEY_ID }}
+          ISSUER: ${{ secrets.MAC_NOTARY_ISSUER_ID }}
+        shell: bash
         run: |
-          $tag = $env:RELEASE_TAG
-          $version = $tag.Substring(1)
-          $outputDirectory = Join-Path $env:RUNNER_TEMP (New-Guid).ToString('N')
-          & ./Build-Installer.ps1 -OutputDirectory $outputDirectory
+          set -euo pipefail
+          if [[ -z "$CERTIFICATE$PASSWORD$NOTARY_KEY$KEY_ID$ISSUER" ]]; then
+            echo "Apple signing is unconfigured. Mac disk images will be test artifacts only."
+            exit 0
+          fi
+          : "${CERTIFICATE:?Missing MAC_CERTIFICATE_BASE64}" "${NOTARY_KEY:?Missing MAC_NOTARY_KEY_BASE64}"
+          : "${KEY_ID:?Missing MAC_NOTARY_KEY_ID}" "${ISSUER:?Missing MAC_NOTARY_ISSUER_ID}"
+          cd "$RUNNER_TEMP"
+          umask 077
+          trap 'rm -f certificate.p12 AuthKey.p8' EXIT
+          printf '%s' "$CERTIFICATE" | base64 -D > certificate.p12
+          printf '%s' "$NOTARY_KEY" | base64 -D > AuthKey.p8
+          keychain="$RUNNER_TEMP/tracker.keychain-db"
+          pass=$(openssl rand -hex 32)
+          security create-keychain -p "$pass" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          security import certificate.p12 -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain"
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application:/ {print $2; exit}')
+          : "${identity:?A valid Developer ID Application certificate is required}"
+          xcrun notarytool store-credentials tracker --keychain "$keychain" --key AuthKey.p8 --key-id "$KEY_ID" --issuer "$ISSUER"
+          echo "MAC_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+      - name: Package Apple silicon and Intel disk images
+        run: |
+          bash installer/Build-Mac.sh osx-arm64
+          bash installer/Build-Mac.sh osx-x64
+      - name: Notarize both disk images before distributing
+        id: notarize
+        if: env.MAC_SIGNING_IDENTITY != ''
+        run: |
+          for disk in dist/*.dmg; do
+            xcrun notarytool submit "$disk" --keychain "$RUNNER_TEMP/tracker.keychain-db" --keychain-profile tracker --wait
+            xcrun stapler staple "$disk"
+            xcrun stapler validate "$disk"
+          done
+          echo "signed=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.notarize.outputs.signed == 'yes' && 'macos' || 'macos-test' }}
+          path: dist/*.dmg
+          if-no-files-found: error
+          compression-level: 0
 
-          $installer = Join-Path $outputDirectory "SimplicateTimeTracker-Setup-$version.exe"
-          if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) {
-              throw "The installer version does not match $tag. Expected SimplicateTimeTracker-Setup-$version.exe."
-          }
-          "installer=$installer" >> $env:GITHUB_OUTPUT
-
-      - name: Publish the installer to GitHub Releases
+  release:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+      - name: Publish installers together
         env:
           GH_TOKEN: ${{ github.token }}
-          INSTALLER_PATH: ${{ steps.build.outputs.installer }}
+          MAC_SIGNED: ${{ needs.macos.outputs.signed }}
         run: |
-          gh release create "$env:RELEASE_TAG" "$env:INSTALLER_PATH" --repo "$env:GITHUB_REPOSITORY" --verify-tag --generate-notes
+          version=${RELEASE_TAG#v}
+          files=("dist/windows/SimplicateTimeTracker-Setup-$version.exe")
+          if [[ "$MAC_SIGNED" == yes ]]; then
+            files+=("dist/macos/SimplicateTimeTracker-$version-osx-arm64.dmg" "dist/macos/SimplicateTimeTracker-$version-osx-x64.dmg")
+          fi
+          for file in "${files[@]}"; do
+            test -s "$file" || { echo "Missing expected asset $file" >&2; exit 1; }
+          done
+          gh release create "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

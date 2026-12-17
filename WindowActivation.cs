@@ -1,11 +1,13 @@
 using System;
+using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Threading;
-using System.Windows.Forms;
+using Avalonia.Threading;
 
 namespace SimplicateTracker
 {
+    [SupportedOSPlatform("windows")]
     internal sealed class WindowActivation : IDisposable
     {
         private readonly EventWaitHandle signal;
@@ -19,7 +21,7 @@ namespace SimplicateTracker
                 var security = new EventWaitHandleSecurity();
                 security.AddAccessRule(new EventWaitHandleAccessRule(identity.User, EventWaitHandleRights.FullControl, AccessControlType.Allow));
                 bool created;
-                signal = new EventWaitHandle(false, EventResetMode.AutoReset, eventName + "." + identity.User.Value, out created, security);
+                signal = EventWaitHandleAcl.Create(false, EventResetMode.AutoReset, eventName + "." + identity.User.Value, out created, security);
             }
         }
 
@@ -28,33 +30,16 @@ namespace SimplicateTracker
             signal.Set();
         }
 
-        internal void Listen(Control window, Action restore)
+        internal void Listen(Action restore)
         {
-            registration = ThreadPool.RegisterWaitForSingleObject(signal,
-                (state, timedOut) => QueueRestore(window, restore), null, Timeout.Infinite, false);
-        }
-
-        private void QueueRestore(Control window, Action restore)
-        {
-            if (disposed)
+            registration = ThreadPool.RegisterWaitForSingleObject(signal, (_, _) =>
             {
-                return;
-            }
-
-            try
-            {
-                window.BeginInvoke(new MethodInvoker(() =>
+                Dispatcher.UIThread.Post(() =>
                 {
-                    if (!disposed && !window.IsDisposed && !window.Disposing)
-                    {
+                    if (!disposed)
                         restore();
-                    }
-                }));
-            }
-            catch (InvalidOperationException)
-            {
-                // The window handle can be destroyed while a queued activation reaches the UI thread.
-            }
+                });
+            }, null, Timeout.Infinite, false);
         }
 
         public void Dispose()
