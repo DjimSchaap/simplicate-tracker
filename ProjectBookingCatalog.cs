@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace SimplicateTracker
@@ -8,15 +9,28 @@ namespace SimplicateTracker
     {
         private readonly List<Project> projects;
         private readonly ILookup<string, DatedOption> options;
-        private readonly List<BookingPeriod> timetable;
+        private readonly List<Timetable> timetable;
 
-        internal ProjectBookingCatalog(IEnumerable<Project> projects, IEnumerable<DatedOption> options, IEnumerable<BookingPeriod> timetable)
+        internal ProjectBookingCatalog(IEnumerable<Project> projects, IEnumerable<DatedOption> options, IEnumerable<Timetable> timetable)
         {
             this.projects = projects.OrderBy(project => project.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
             this.options = options.OrderBy(option => option.Booking.ServiceName, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(option => option.Booking.TypeName, StringComparer.CurrentCultureIgnoreCase)
                 .ToLookup(option => option.Booking.ProjectId, StringComparer.Ordinal);
-            this.timetable = timetable.OrderBy(period => period.First).ToList();
+            this.timetable = timetable.OrderBy(schedule => schedule.Period.First).ToList();
+        }
+
+        internal int? ScheduledMinutes(DateTime date)
+        {
+            var day = date.Date;
+            var schedule = timetable.LastOrDefault(item => item.Period.Covers(day, day));
+            if (schedule == null)
+                return null;
+
+            var week = ISOWeek.GetWeekOfYear(day) % 2 == 0 ? schedule.EvenWeek : schedule.OddWeek;
+            // Simplicate day_1 is Monday, day_7 is Sunday.
+            int index = day.DayOfWeek == DayOfWeek.Sunday ? 6 : (int)day.DayOfWeek - 1;
+            return week?[index];
         }
 
         internal List<Project> Projects(DateTime firstDay, DateTime lastDay)
@@ -49,8 +63,9 @@ namespace SimplicateTracker
             }
 
             DateTime nextDay = first;
-            foreach (BookingPeriod period in timetable)
+            foreach (var schedule in timetable)
             {
+                var period = schedule.Period;
                 if (period.Last < nextDay)
                 {
                     continue;
@@ -67,6 +82,8 @@ namespace SimplicateTracker
             }
             return false;
         }
+
+        internal sealed record Timetable(BookingPeriod Period, int?[] EvenWeek, int?[] OddWeek);
 
         internal struct BookingPeriod
         {

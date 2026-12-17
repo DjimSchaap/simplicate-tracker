@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -16,7 +17,8 @@ namespace SimplicateTracker
             RequireId(employeeId, "Select a Simplicate employee.");
             var results = await Task.WhenAll(
                 GetCollectionAsync("projects/project?select=id,name,project_number,employees.,teams."),
-                GetCollectionAsync("hrm/timetable?q[employee.id]=" + Escape(employeeId) + "&select=id,employee.,start_date,end_date")
+                GetCollectionAsync("hrm/timetable?q[employee.id]=" + Escape(employeeId) +
+                    "&select=id,employee.,start_date,end_date,even_week.,odd_week.")
             ).ConfigureAwait(false);
 
             var projectRows = results[0].Where(row => Text(row, "id").Length > 0 && Text(row, "name").Length > 0).ToList();
@@ -105,7 +107,7 @@ namespace SimplicateTracker
             return new Project { Id = Text(row, "id"), Name = Text(row, "name"), Number = Text(row, "project_number") };
         }
 
-        private static IEnumerable<ProjectBookingCatalog.BookingPeriod> ReadTimetable(IEnumerable<IDictionary<string, object>> rows, string employeeId)
+        private static IEnumerable<ProjectBookingCatalog.Timetable> ReadTimetable(IEnumerable<IDictionary<string, object>> rows, string employeeId)
         {
             foreach (var row in rows)
             {
@@ -114,9 +116,26 @@ namespace SimplicateTracker
                 if (Text(Object(row, "employee"), "id") == employeeId && firstDay.Length != 0 &&
                     TryBookingPeriod(firstDay, Text(row, "end_date"), out period))
                 {
-                    yield return period;
+                    var even = ReadWeekMinutes(Object(row, "even_week"));
+                    var odd = ReadWeekMinutes(Object(row, "odd_week"));
+                    yield return new ProjectBookingCatalog.Timetable(period, even, odd ?? even);
                 }
             }
+        }
+
+        private static int?[] ReadWeekMinutes(IDictionary<string, object> week)
+        {
+            if (week == null || week.Count == 0)
+                return null;
+
+            var minutes = new int?[7];
+            for (int day = 1; day <= 7; day++)
+            {
+                var hours = Text(Object(week, "day_" + day), "hours");
+                if (decimal.TryParse(hours, NumberStyles.Float, Invariant, out var value) && value >= 0 && value <= 24)
+                    minutes[day - 1] = (int)Math.Round(value * 60, MidpointRounding.AwayFromZero);
+            }
+            return minutes;
         }
 
         private static IEnumerable<ProjectBookingCatalog.DatedOption> ReadDatedBookingOptions(IEnumerable<IDictionary<string, object>> services)

@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
+using Avalonia.Threading;
 
 namespace SimplicateTracker
 {
@@ -18,16 +19,17 @@ namespace SimplicateTracker
             using var activation = OperatingSystem.IsWindows() ? new WindowActivation() : null;
             string name = OperatingSystem.IsWindows() ? @"Local\Simplicate.TimeTracker.App" : "Simplicate.TimeTracker." + Environment.UserName;
             using var instance = new Mutex(true, name, out bool firstInstance);
+            bool startHidden = Array.IndexOf(args, LoginStartup.Argument) >= 0;
             if (!firstInstance)
             {
-                if (OperatingSystem.IsWindows())
+                if (OperatingSystem.IsWindows() && !startHidden)
                     activation.Signal();
                 return 0;
             }
 
             try
             {
-                return AppBuilder.Configure(() => new App(activation))
+                return AppBuilder.Configure(() => new App(activation, startHidden))
                     .UsePlatformDetect()
                     .StartWithClassicDesktopLifetime(args);
             }
@@ -41,10 +43,12 @@ namespace SimplicateTracker
     internal sealed partial class App : Application
     {
         private readonly WindowActivation activation;
+        private readonly bool startHidden;
 
-        internal App(WindowActivation activation)
+        internal App(WindowActivation activation, bool startHidden = false)
         {
             this.activation = activation;
+            this.startHidden = startHidden;
         }
 
         public override void Initialize() => AvaloniaXamlLoader.Load(this);
@@ -58,8 +62,22 @@ namespace SimplicateTracker
                     ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support")
                     : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 var store = new TrackerStore(Path.Combine(root, "SimplicateTimeTracker"));
-                var window = new MainForm(store, store.Load());
-                desktop.MainWindow = window;
+                var state = store.Load();
+                ThemePalette.Apply(state.Appearance);
+                var window = new MainForm(store, state);
+                if (startHidden && state.Settings != null)
+                {
+                    // The desktop lifetime shows MainWindow automatically before the dispatcher starts.
+                    Dispatcher.UIThread.Post(async () =>
+                    {
+                        desktop.MainWindow = window;
+                        await window.InitializeTrackerAsync();
+                    });
+                }
+                else
+                {
+                    desktop.MainWindow = window;
+                }
                 if (OperatingSystem.IsWindows())
                     activation.Listen(window.RestoreWindow);
                 if (this.TryGetFeature<IActivatableLifetime>() is { } lifetime)

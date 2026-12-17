@@ -14,7 +14,7 @@ namespace SimplicateTracker
         private readonly Action<string, Uri, string> launchUpdate;
         private readonly string updateDownloadRoot;
         private readonly CancellationTokenSource updateLifetime = new CancellationTokenSource();
-        private readonly DispatcherTimer updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
+        private readonly DispatcherTimer updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(1) };
         private readonly Version currentVersion = typeof(MainForm).Assembly.GetName().Version;
         private NativeMenuItem trayCheckForUpdates;
         private NativeMenuItem trayInstallUpdate;

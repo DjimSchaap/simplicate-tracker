@@ -3,10 +3,12 @@ SIMPLICATE TIME TRACKER
 1. Download the installer for your computer from GitHub Releases.
    https://github.com/DjimSchaap/simplicate-tracker/releases
    On Windows 10 or 11, quit any previous version from the tray and run
-   SimplicateTimeTracker-Setup. Open the desktop shortcut. Upgrades keep
-   your settings when you use the same Windows account.
+   SimplicateTimeTracker-Setup. Search for Simplicate Time Tracker in Start
+   or open the desktop shortcut. Upgrades keep your settings when you use
+   the same Windows account.
    On macOS, open the osx-arm64 disk image for Apple silicon or osx-x64 for Intel.
-   Drag Simplicate Time Tracker to Applications and open it there.
+   Drag Simplicate Time Tracker to Applications. Press Command-Space and
+   search for Simplicate Time Tracker in Spotlight.
    If macOS cannot verify the developer of an unnotarized build you trust, go to
    System Settings > Privacy & Security and choose Open Anyway for the tracker.
 2. For a new installation, open Settings and enter your Simplicate workspace,
@@ -16,17 +18,39 @@ SIMPLICATE TIME TRACKER
    plus access to read the schedules and teams used to check booking eligibility.
 3. Press Start right away or pick your booking first. Type any part of the project
    name or number, choose the service and hour type, and add a description.
-   Stop and save becomes available when the booking is complete. You can discard
-   an unassigned timer if you started it by mistake.
+   The tracker remembers your last service and hour type for each project when
+   they are still available. Choose Stop for later to keep unassigned time on
+   this device. Select its row and choose Assign entry to finish the booking.
    The picker uses the employee's schedule, project memberships, and service
    registration dates to show available choices. Use Refresh to reload them.
    While it runs, you can change those fields or choose Edit start to adjust the
    timer's start date and time. The changes apply to the current session.
+   Click Description to reuse one of the last five distinct descriptions for
+   this project, or type a new one. The tracker remembers descriptions from
+   finished timers and days you view, separately for each workspace and employee.
+   Choose Favourites > Pin current booking to keep a project, service, hour type
+   and description together. Click a favourite to start or switch to it. If the
+   timer is unassigned, the favourite fills in the booking for that timer.
+   Choose Interrupt to save the current segment and start a separate timer.
+   Choose Finish & resume to save the interruption and continue the original
+   booking. Unassigned interruptions stay in the overview for later assignment.
    Close the window to keep the timer running. Use the Windows tray icon or
    macOS menu bar to reopen the tracker or choose Stop and save.
-4. In Daily overview, select an entry and choose Edit entry to correct its start time,
+4. In Daily overview, use the play button to start a new timer with that row's
+   project, service, hour type and description. If a timer is running, the tracker
+   saves it first. Both the current booking and the new one must be complete,
+   and the new booking must be available today.
+   Choose Add entry to log a time range on the selected day. Click a gap
+   between entries to fill in the missing start and end times automatically.
+   The progress bar compares saved hours, including leave, with your schedule.
+   Pending time and the running timer appear separately. If the schedule lacks
+   daily hours, the tracker uses the daily target in Settings (8 hours by default).
+   Select an entry and choose Edit entry to correct its start time,
    end time, or description. Enter both times in 24-hour HH:mm format. Use 00:00 to
    end at midnight. The tracker calculates the duration. Locked entries stay locked.
+   Where Simplicate permits deletion, select a saved entry and choose Delete
+   entry. Confirming removes that registration from Simplicate. Discard local
+   entry only removes the pending copy on this device.
 5. If a save fails, select the local entry on its work date. Use Edit entry to correct
    its times or description, then Sync entry. Use Check save when the app
    could not tell whether the previous request reached Simplicate.
@@ -34,7 +58,9 @@ SIMPLICATE TIME TRACKER
    timed corrections when they are saved. Use Round day to 5 min in Daily overview
    to round the selected day's editable entries without overlapping other entries.
    Vacation and leave can overlap a work entry and keep their original times.
-7. The tracker checks GitHub Releases for updates when it opens and while it runs.
+7. In Settings, choose System default, Light or Dark for appearance. Enable
+   Start with computer to launch in the tray or menu bar when you sign in.
+8. The tracker checks GitHub Releases at startup and every hour while running.
    You can also choose Check for updates from the tray or menu bar. Stop your
    timer, then choose Install update when a new release is available.
    On macOS, download unnotarized updates manually from GitHub Releases.

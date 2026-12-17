@@ -26,16 +26,27 @@ namespace SimplicateTracker
             this.api = api;
         }
 
-        public async Task SaveAsync(PendingEntry pending)
+        public async Task SaveAsync(PendingEntry pending, RunningTimer following = null)
         {
+            if (!pending.HasBooking)
+                throw new InvalidOperationException("Assign a project and hour type before syncing this entry.");
             if (NeedsCheck(pending))
                 throw new InvalidOperationException("Check Simplicate for the original save before trying again.");
 
             List<HourEntry> existing = await api.GetHoursAsync(state.Settings.EmployeeId, pending.WorkDate);
+            var blockers = existing.Concat(PendingCalendarEntries(state, pending.WorkDate, pending));
+            if (pending.EnteredManually)
+            {
+                var active = DaySummary.ActiveRange(pending.WorkDate, state.ActiveTimer, DateTimeOffset.UtcNow);
+                if (active != null)
+                    blockers = blockers.Append(active);
+                if (TrackerRounding.Overlaps(ToHourEntry(pending), blockers))
+                    throw new InvalidOperationException("This time overlaps another entry. Edit its start or end before syncing.");
+            }
             HourEntry rounded = null;
             if (state.RoundToFiveMinutes)
             {
-                rounded = TrackerRounding.RoundEntry(ToHourEntry(pending), existing.Concat(PendingCalendarEntries(state, pending.WorkDate, pending)));
+                rounded = TrackerRounding.RoundEntry(ToHourEntry(pending), blockers);
                 if (rounded == null)
                 {
                     const string message = "This time overlaps another entry. Edit its start or end before syncing.";
@@ -43,7 +54,7 @@ namespace SimplicateTracker
                     throw new InvalidOperationException(message);
                 }
             }
-            SetStatus(pending, "Checking", null, existing.Select(hour => hour.Id).ToList(), rounded);
+            SetStatus(pending, "Checking", null, existing.Select(hour => hour.Id).ToList(), rounded, following);
             await PostAsync(pending);
         }
 
@@ -60,7 +71,7 @@ namespace SimplicateTracker
 
             if (matches == 1)
             {
-                Remove(pending);
+                Remove(pending, existing);
                 return SyncCheckResult.Saved;
             }
 
@@ -91,10 +102,14 @@ namespace SimplicateTracker
             if (result != SyncCheckResult.NotFound)
                 return result;
 
-            if (state.RoundToFiveMinutes && ToHourEntry(pending).IsTimeDefined)
+            if ((state.RoundToFiveMinutes || pending.EnteredManually) && ToHourEntry(pending).IsTimeDefined)
             {
                 List<HourEntry> existing = await api.GetHoursAsync(state.Settings.EmployeeId, pending.WorkDate);
-                if (TrackerRounding.Overlaps(ToHourEntry(pending), existing.Concat(PendingCalendarEntries(state, pending.WorkDate, pending))))
+                var blockers = existing.Concat(PendingCalendarEntries(state, pending.WorkDate, pending));
+                var active = DaySummary.ActiveRange(pending.WorkDate, state.ActiveTimer, DateTimeOffset.UtcNow);
+                if (pending.EnteredManually && active != null)
+                    blockers = blockers.Append(active);
+                if (TrackerRounding.Overlaps(ToHourEntry(pending), blockers))
                     throw new InvalidOperationException("Another entry now overlaps this time. Check the original save before retrying.");
             }
 
@@ -149,8 +164,10 @@ namespace SimplicateTracker
                 throw new InvalidOperationException(pending.Error);
         }
 
-        private void SetStatus(PendingEntry pending, string status, string error, List<string> baseline, HourEntry rounded = null)
+        private void SetStatus(PendingEntry pending, string status, string error, List<string> baseline,
+            HourEntry rounded = null, RunningTimer following = null)
         {
+            var priorBoundary = following?.CalendarStartUtcTicks;
             string oldStatus = pending.Status;
             string oldError = pending.Error;
             List<string> oldBaseline = pending.BaselineIds;
@@ -165,6 +182,7 @@ namespace SimplicateTracker
                 pending.StartDate = rounded.StartDate;
                 pending.EndDate = rounded.EndDate;
                 pending.Minutes = rounded.Minutes;
+                following?.FollowEntry(rounded.EndDate);
             }
 
             try
@@ -173,6 +191,8 @@ namespace SimplicateTracker
             }
             catch
             {
+                if (following != null)
+                    following.CalendarStartUtcTicks = priorBoundary;
                 pending.Status = oldStatus;
                 pending.Error = oldError;
                 pending.BaselineIds = oldBaseline;
@@ -183,16 +203,19 @@ namespace SimplicateTracker
             }
         }
 
-        private void Remove(PendingEntry pending)
+        private void Remove(PendingEntry pending, List<HourEntry> saved)
         {
             int index = state.Pending.IndexOf(pending);
+            var priorDescriptions = state.Descriptions;
             state.Pending.RemoveAt(index);
             try
             {
+                state.RememberDay(pending.WorkDate, saved);
                 store.Save(state);
             }
             catch
             {
+                state.Descriptions = priorDescriptions;
                 state.Pending.Insert(index, pending);
                 throw;
             }

@@ -2,25 +2,41 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="SimplicateTracker.MainForm"
         Title="Simplicate Time Tracker" Icon="/Tracker.ico"
-        Width="914" Height="706" MinWidth="736" MinHeight="602"
-        WindowStartupLocation="CenterScreen" Background="#F5F5F5">
+        Width="940" Height="732" MinWidth="736" MinHeight="620"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource TrackerCanvas}">
   <Window.Styles>
     <Style Selector="Border.section">
-      <Setter Property="Background" Value="White" />
+      <Setter Property="Background" Value="{DynamicResource TrackerSurface}" />
       <Setter Property="CornerRadius" Value="10" />
-      <Setter Property="BorderBrush" Value="#D1D7E6" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TrackerBorder}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="TextBlock.caption">
       <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Foreground" Value="#001755" />
+      <Setter Property="Foreground" Value="{DynamicResource TrackerHeading}" />
     </Style>
     <Style Selector="ListBox.entries ListBoxItem">
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-      <Setter Property="Padding" Value="10,9" />
+      <Setter Property="Padding" Value="10,4" />
       <Setter Property="Margin" Value="0" />
       <Setter Property="MinHeight" Value="37" />
+    </Style>
+    <Style Selector="Button.startFromEntry">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="Padding" Value="2,0,0,0" />
+      <Setter Property="Background" Value="{DynamicResource TrackerTint}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="15" />
+    </Style>
+    <Style Selector="Button.startFromEntry PathIcon">
+      <Setter Property="Foreground" Value="{DynamicResource TrackerAccent}" />
+    </Style>
+    <Style Selector="Button.startFromEntry:disabled">
+      <Setter Property="Opacity" Value="0.5" />
     </Style>
     <Style Selector="ListBox.results ListBoxItem">
       <Setter Property="Height" Value="34" />
@@ -31,13 +47,22 @@
   </Window.Styles>
   <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="22,16,22,10">
     <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,14">
-      <TextBlock Text="Simplicate Time Tracker" FontSize="23" FontWeight="SemiBold" Foreground="#001755" VerticalAlignment="Center" />
-      <Button x:Name="settings" Grid.Column="1" Content="Settings" />
+      <TextBlock Text="Simplicate Time Tracker" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource TrackerHeading}" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="favourites">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <PathIcon Width="15" Height="15" VerticalAlignment="Center" Foreground="{DynamicResource TrackerAccent}"
+                      Data="M12,1 L15.4,8 23,9.1 17.5,14.4 18.8,22 12,18.4 5.2,22 6.5,14.4 1,9.1 8.6,8 Z" />
+            <TextBlock Text="Favourites" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button x:Name="settings" Content="Settings" />
+      </StackPanel>
     </Grid>
     <Border Grid.Row="1" Classes="section" Margin="0,0,0,16">
       <Grid RowDefinitions="Auto,Auto">
-        <Border Background="#001755" CornerRadius="9,9,0,0" Padding="18,12">
-          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+        <Border Background="{DynamicResource TrackerClock}" CornerRadius="9,9,0,0" Padding="18,12">
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
             <Ellipse x:Name="runningIndicator" Width="11" Height="11" Fill="#4CA830" Margin="0,0,10,0"
                      VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" x:Name="elapsed" Text="00:00:00" FontSize="34" FontWeight="SemiBold"
@@ -46,8 +71,10 @@
                        VerticalAlignment="Center" TextAlignment="Right" Margin="16,0,0,0" />
             <Button x:Name="editStart" Grid.Column="3" Content="Edit start" Margin="14,0,0,0" VerticalAlignment="Center"
                     AutomationProperties.Name="Edit timer start" />
+            <Button x:Name="interrupt" Grid.Column="5" Content="Interrupt" Margin="8,0,0,0" VerticalAlignment="Center"
+                    ToolTip.Tip="Save this segment and start an interruption. Finish it to resume this booking." />
             <Button x:Name="discardTimer" Grid.Column="4" Content="Discard timer" Margin="8,0,0,0"
-                    Foreground="#B71C1C" VerticalAlignment="Center" />
+                    Foreground="{DynamicResource TrackerDanger}" VerticalAlignment="Center" />
           </Grid>
         </Border>
         <Grid Grid.Row="1" Margin="18,13,18,17" RowDefinitions="Auto,Auto">
@@ -65,9 +92,9 @@
                 <Popup x:Name="projectPopup" Placement="BottomEdgeAlignedLeft" PlacementTarget="{Binding #projectEditor}"
                        Width="{Binding #projectEditor.Bounds.Width}" OverlayInputPassThroughElement="{Binding #projectEditor}"
                        IsLightDismissEnabled="True" OverlayDismissEventPassThrough="True" VerticalOffset="2">
-                  <Border Background="White" BorderBrush="#D1D7E6" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
+                  <Border Background="{DynamicResource TrackerSurface}" BorderBrush="{DynamicResource TrackerBorder}" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
                     <ListBox x:Name="projectResults" Classes="results" AutoScrollToSelectedItem="True"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" Padding="0" Background="White"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" Padding="0" Background="{DynamicResource TrackerSurface}"
                              AutomationProperties.Name="Matching projects" />
                   </Border>
                 </Popup>
@@ -82,44 +109,84 @@
           <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
             <StackPanel Spacing="5">
               <TextBlock Classes="caption" Text="Description" />
-              <TextBox x:Name="note" Height="36" MaxLength="1000" AutomationProperties.Name="Description" />
+              <Grid x:Name="descriptionEditor">
+                <TextBox x:Name="note" Height="36" MaxLength="1000" Padding="10,5,36,5" AutomationProperties.Name="Description" />
+                <Button x:Name="showDescriptions" Width="34" Height="34" Margin="1" Padding="0" Focusable="False"
+                        HorizontalAlignment="Right" Background="Transparent" BorderThickness="0" IsVisible="False"
+                        AutomationProperties.Name="Recent descriptions" ToolTip.Tip="Recent descriptions">
+                  <PathIcon Width="12" Height="6" Data="M0,0.65 L0.65,0 L6,5.35 L11.35,0 L12,0.65 L6,6.65 Z" />
+                </Button>
+                <Popup x:Name="descriptionPopup" Placement="BottomEdgeAlignedLeft" PlacementTarget="{Binding #descriptionEditor}"
+                       Width="{Binding #descriptionEditor.Bounds.Width}" OverlayInputPassThroughElement="{Binding #descriptionEditor}"
+                       IsLightDismissEnabled="True" OverlayDismissEventPassThrough="True" VerticalOffset="2">
+                  <Border Background="{DynamicResource TrackerSurface}" BorderBrush="{DynamicResource TrackerBorder}" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
+                    <ListBox x:Name="descriptionResults" Classes="results" Focusable="False" Padding="0" Background="{DynamicResource TrackerSurface}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Recent project descriptions">
+                      <ListBox.Styles>
+                        <Style Selector="ListBoxItem">
+                          <Setter Property="Focusable" Value="False" />
+                          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                      </ListBox.Styles>
+                      <ListBox.ItemTemplate>
+                        <DataTemplate>
+                          <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTip.Tip="{Binding}" />
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </Border>
+                </Popup>
+              </Grid>
             </StackPanel>
             <Button Grid.Column="1" x:Name="startStop" Classes="accent" Content="Start" FontWeight="SemiBold"
-                    Width="148" Height="36" VerticalAlignment="Bottom" Margin="14,0,0,0" />
+                    MinWidth="156" Height="36" VerticalAlignment="Bottom" Margin="14,0,0,0" />
           </Grid>
         </Grid>
       </Grid>
     </Border>
     <Border Grid.Row="2" Classes="section" Padding="18,14,18,14">
       <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
-        <Grid ColumnDefinitions="*,Auto,Auto">
-          <TextBlock Text="Daily overview" FontSize="19" FontWeight="SemiBold" Foreground="#001755" VerticalAlignment="Center" />
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+          <TextBlock Text="Daily overview" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource TrackerHeading}" VerticalAlignment="Center" />
           <CalendarDatePicker x:Name="workDate" Grid.Column="1" Width="198" SelectedDateFormat="Custom"
                               CustomDateFormatString="ddd, d MMM yyyy" AutomationProperties.Name="Overview date" />
           <Button x:Name="refresh" Grid.Column="2" Content="Refresh" Margin="10,0,0,0" />
+          <Button x:Name="addEntry" Grid.Column="3" Content="+ Add entry" Margin="8,0,0,0" />
         </Grid>
-        <TextBlock Grid.Row="1" x:Name="total" Foreground="#6C7489" Margin="0,4,0,12" TextTrimming="CharacterEllipsis" />
-        <Border Grid.Row="2" Background="#E2F1FF" Padding="10,8" CornerRadius="4">
-          <Grid ColumnDefinitions="56,56,74,3*,2.5*,3.5*,98">
-            <TextBlock Classes="caption" Text="Start" />
-            <TextBlock Grid.Column="1" Classes="caption" Text="End" />
-            <TextBlock Grid.Column="2" Classes="caption" Text="Duration" />
-            <TextBlock Grid.Column="3" Classes="caption" Text="Project" />
-            <TextBlock Grid.Column="4" Classes="caption" Text="Hour type" />
-            <TextBlock Grid.Column="5" Classes="caption" Text="Description" />
-            <TextBlock Grid.Column="6" Classes="caption" Text="Status" />
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" Margin="0,6,0,12">
+          <TextBlock x:Name="total" VerticalAlignment="Center" Foreground="{DynamicResource TrackerMuted}"
+                     TextTrimming="CharacterEllipsis" />
+          <Button Grid.Column="1" x:Name="pendingDates" Padding="6,1" MinHeight="20" FontSize="12"
+                  Foreground="{DynamicResource TrackerAccent}" ToolTip.Tip="Open the next day with pending entries" />
+          <TextBlock Grid.Column="2" x:Name="progressLabel" VerticalAlignment="Center" Margin="12,0,0,0"
+                     FontWeight="SemiBold" Foreground="{DynamicResource TrackerHeading}" />
+          <ProgressBar x:Name="dayProgress" Grid.Row="1" Grid.ColumnSpan="3" Height="6" Margin="0,7,0,0"
+                       Background="{DynamicResource TrackerTint}" Foreground="{DynamicResource TrackerAccent}"
+                       AutomationProperties.Name="Saved time against daily target" />
+        </Grid>
+        <Border Grid.Row="2" Background="{DynamicResource TrackerTint}" Padding="10,8" CornerRadius="4">
+          <Grid ColumnDefinitions="50,54,54,72,3*,2.5*,3.5*,86">
+            <TextBlock Classes="caption" Text="Timer" HorizontalAlignment="Center" Margin="0,0,8,0" />
+            <TextBlock Grid.Column="1" Classes="caption" Text="Start" />
+            <TextBlock Grid.Column="2" Classes="caption" Text="End" />
+            <TextBlock Grid.Column="3" Classes="caption" Text="Duration" />
+            <TextBlock Grid.Column="4" Classes="caption" Text="Project" />
+            <TextBlock Grid.Column="5" Classes="caption" Text="Hour type" />
+            <TextBlock Grid.Column="6" Classes="caption" Text="Description" />
+            <TextBlock Grid.Column="7" Classes="caption" Text="Status" />
           </Grid>
         </Border>
         <Grid Grid.Row="3">
           <ListBox x:Name="entries" Classes="entries" Padding="0" Background="Transparent"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Daily time entries" />
-          <TextBlock x:Name="empty" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="#6C7489" />
+          <TextBlock x:Name="empty" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource TrackerMuted}" />
         </Grid>
         <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <Button x:Name="edit" Content="Edit entry" />
+            <Button x:Name="deleteEntry" Content="Delete entry" Foreground="{DynamicResource TrackerDanger}" ToolTip.ShowOnDisabled="True" />
             <Button x:Name="syncButton" Content="Sync entry" />
-            <Button x:Name="discard" Content="Discard local entry" Foreground="#B71C1C" />
+            <Button x:Name="discard" Content="Discard local entry" Foreground="{DynamicResource TrackerDanger}" />
           </StackPanel>
           <Button x:Name="roundDay" Grid.Column="1" Content="Round day to 5 min" />
         </Grid>

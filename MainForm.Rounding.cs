@@ -30,7 +30,7 @@ namespace SimplicateTracker
             {
                 HourEntry entry = TrackerSync.ToHourEntry(item.Value);
                 entry.Id = item.Key;
-                entry.IsEditable = !TrackerSync.NeedsCheck(item.Value);
+                entry.IsEditable = item.Value.HasBooking && !TrackerSync.NeedsCheck(item.Value);
                 return entry;
             });
             List<RoundingChange> plan = TrackerRounding.PlanDay(remote.Concat(localHours));

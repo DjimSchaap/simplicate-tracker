@@ -1,15 +1,47 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="SimplicateTracker.App" RequestedThemeVariant="Light"
+             x:Class="SimplicateTracker.App"
              Name="Simplicate Time Tracker">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="TrackerCanvas">#F5F5F5</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerSurface">White</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerBorder">#D1D7E6</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerText">#141414</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerHeading">#001755</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerMuted">#6C7489</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerAccent">#006DCD</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerTint">#E2F1FF</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerDanger">#B71C1C</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerClock">#001755</SolidColorBrush>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="TrackerCanvas">#0E1422</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerSurface">#171F30</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerBorder">#3C4861</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerText">#F2F5FB</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerHeading">#E2F1FF</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerMuted">#B6C2D8</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerAccent">#6CBCFF</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerTint">#20395D</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerDanger">#FF9797</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerClock">#102E6B</SolidColorBrush>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
         <ColorPaletteResources x:Key="Light" Accent="#006DCD" />
+        <ColorPaletteResources x:Key="Dark" Accent="#006DCD" />
       </FluentTheme.Palettes>
     </FluentTheme>
     <Style Selector="Window">
-      <Setter Property="Foreground" Value="#141414" />
+      <Setter Property="Foreground" Value="{DynamicResource TrackerText}" />
+      <Setter Property="Background" Value="{DynamicResource TrackerSurface}" />
       <Setter Property="FontSize" Value="14" />
     </Style>
     <Style Selector="Button">
@@ -19,17 +51,17 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button:not(.accent)">
-      <Setter Property="Background" Value="White" />
-      <Setter Property="BorderBrush" Value="#D1D7E6" />
-      <Setter Property="Foreground" Value="#001755" />
+      <Setter Property="Background" Value="{DynamicResource TrackerSurface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TrackerBorder}" />
+      <Setter Property="Foreground" Value="{DynamicResource TrackerHeading}" />
     </Style>
     <Style Selector="Button:not(.accent):pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#E2F1FF" />
-      <Setter Property="BorderBrush" Value="#006DCD" />
+      <Setter Property="Background" Value="{DynamicResource TrackerTint}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TrackerAccent}" />
     </Style>
     <Style Selector="TextBox">
-      <Setter Property="SelectionBrush" Value="#E2F1FF" />
-      <Setter Property="SelectionForegroundBrush" Value="#001755" />
+      <Setter Property="SelectionBrush" Value="{DynamicResource TrackerTint}" />
+      <Setter Property="SelectionForegroundBrush" Value="{DynamicResource TrackerHeading}" />
     </Style>
   </Application.Styles>
 </Application>

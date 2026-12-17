@@ -63,6 +63,7 @@ namespace SimplicateTracker
         public int Minutes { get; set; }
         public bool IsLeave { get; set; }
         public bool IsEditable { get; set; }
+        public bool IsDeletable { get; set; }
         public string EditReason { get; set; }
         public bool IsTimeDefined { get; set; }
         public string StartDate { get; set; }
@@ -179,7 +180,7 @@ namespace SimplicateTracker
             string query = HoursPath + "?q[employee.id]=" + Escape(employeeId) +
                 "&q[start_date][ge]=" + Escape(SqlTimestamp(workDate.Date)) +
                 "&q[start_date][lt]=" + Escape(SqlTimestamp(workDate.Date.AddDays(1))) +
-                "&select=id,source,start_date,end_date,is_time_defined,hours,duration_in_minutes,note,employee.,project.,projectservice.,type.,leave_id,absence_id,locked,is_editable";
+                "&select=id,source,start_date,end_date,is_time_defined,hours,duration_in_minutes,note,employee.,project.,projectservice.,type.,leave_id,absence_id,locked,is_editable,is_deletable";
             var rows = await GetCollectionAsync(query).ConfigureAwait(false);
             var hours = new List<HourEntry>();
             foreach (var row in rows)
@@ -223,6 +224,8 @@ namespace SimplicateTracker
                     Minutes = Minutes(row),
                     IsLeave = isLeave,
                     IsEditable = isEditable,
+                    IsDeletable = isProjectHour && !isLeave && !isAbsence && !Flag(row, "locked") &&
+                        Flag(Object(row, "is_deletable"), "value"),
                     EditReason = !isEditable && editReason.Length == 0 ? "This entry cannot be edited in the tracker." : editReason,
                     IsTimeDefined = Flag(row, "is_time_defined"),
                     StartDate = start,
@@ -323,6 +326,22 @@ namespace SimplicateTracker
             }
         }
 
+        internal async Task DeleteHoursAsync(string employeeId, HourEntry original)
+        {
+            RequireId(original.Id, "Select a saved time entry.");
+            var hours = await GetHoursAsync(employeeId, original.WorkDate).ConfigureAwait(false);
+            var current = hours.FirstOrDefault(entry => entry.Id == original.Id);
+            if (!original.IsDeletable || current == null || !current.IsDeletable)
+                throw new SimplicateApiException("This time entry is no longer available for deletion. Refresh the overview.", 0, false);
+
+            if (current.ProjectId != original.ProjectId || current.ServiceId != original.ServiceId ||
+                current.TypeId != original.TypeId || current.Minutes != original.Minutes ||
+                !SameCalendarRange(current, original) || NormalizeNote(current.Note) != NormalizeNote(original.Note))
+                throw EditedElsewhere();
+
+            await SendAsync(HttpMethod.Delete, HoursPath + "/" + Escape(original.Id), null).ConfigureAwait(false);
+        }
+
         public void Dispose()
         {
             client.Dispose();
@@ -358,10 +377,10 @@ namespace SimplicateTracker
 
         private async Task<IDictionary<string, object>> SendAsync(HttpMethod method, string path, Dictionary<string, object> body)
         {
-            bool isWrite = body != null;
+            bool isWrite = method != HttpMethod.Get;
             using (var request = new HttpRequestMessage(method, path))
             {
-                if (isWrite)
+                if (body != null)
                 {
                     request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
                 }

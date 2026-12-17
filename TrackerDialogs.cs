@@ -12,8 +12,6 @@ namespace SimplicateTracker
 {
     internal abstract class TrackerDialog : Window
     {
-        private static readonly IBrush Muted = Brush.Parse("#6C7489");
-        private static readonly IBrush Danger = Brush.Parse("#B71C1C");
         private readonly TextBlock message = new TextBlock { FontSize = 13, TextWrapping = TextWrapping.Wrap, MinHeight = 18 };
         private readonly Button cancel = new Button { Content = "Cancel", IsCancel = true };
         protected readonly StackPanel Fields = new StackPanel { Spacing = 12 };
@@ -27,8 +25,6 @@ namespace SimplicateTracker
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             CanResize = false;
             ShowInTaskbar = false;
-            Background = Brushes.White;
-            Foreground = Brush.Parse("#001755");
             SaveButton.Content = saveText;
             cancel.Click += (sender, args) => Close(false);
             Closing += (sender, args) =>
@@ -44,6 +40,8 @@ namespace SimplicateTracker
                 Spacing = 8,
                 Children = { cancel, SaveButton }
             };
+            var heading = new TextBlock { Text = title, FontSize = 21, FontWeight = FontWeight.SemiBold };
+            ThemePalette.SetText(heading, "Heading");
             Content = new ScrollViewer
             {
                 Content = new StackPanel
@@ -52,7 +50,7 @@ namespace SimplicateTracker
                     Spacing = 14,
                     Children =
                     {
-                        new TextBlock { Text = title, FontSize = 21, FontWeight = FontWeight.SemiBold },
+                        heading,
                         Fields,
                         message,
                         actions
@@ -64,14 +62,12 @@ namespace SimplicateTracker
         protected static StackPanel Field(string title, Control field)
         {
             AutomationProperties.SetName(field, title);
+            var caption = new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeight.SemiBold };
+            ThemePalette.SetText(caption, "Muted");
             return new StackPanel
             {
                 Spacing = 5,
-                Children =
-                {
-                    new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Muted },
-                    field
-                }
+                Children = { caption, field }
             };
         }
 
@@ -82,7 +78,7 @@ namespace SimplicateTracker
 
         protected void SetMessage(string text, bool error = false)
         {
-            message.Foreground = error ? Danger : Muted;
+            ThemePalette.SetText(message, error ? "Danger" : "Muted");
             message.Text = text;
         }
     }
@@ -102,14 +98,41 @@ namespace SimplicateTracker
         {
             Content = "Round time entries to the nearest 5 minutes"
         };
+        private readonly ComboBox appearance = new ComboBox
+        {
+            ItemsSource = new[] { "System default", "Light", "Dark" },
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        private readonly NumericUpDown dailyTarget = new NumericUpDown
+        {
+            Minimum = 0.25m, Maximum = 24m, Increment = 0.25m, FormatString = "0.##",
+            ParsingNumberStyle = NumberStyles.AllowDecimalPoint
+        };
+        private readonly CheckBox startup = new CheckBox { Content = "Start with computer (minimized)" };
+        private readonly string originalStartup;
 
         internal ConnectionSettings Settings { get; private set; }
         internal bool RoundToFiveMinutes { get { return roundToFiveMinutes.IsChecked == true; } }
+        internal string Appearance => appearance.SelectedIndex == 0 ? null : appearance.SelectedItem as string;
+        internal decimal DailyTargetHours => dailyTarget.Value.Value;
 
-        internal SettingsDialog(ConnectionSettings existing, bool roundAutomatically = false)
-            : base(existing == null ? "Connect to Simplicate" : "Tracker settings", 510, "Save settings")
+        internal SettingsDialog(ConnectionSettings existing, bool roundAutomatically = false,
+            string currentAppearance = null, decimal? dailyTargetHours = null)
+            : base(existing == null ? "Connect to Simplicate" : "Tracker settings", 540, "Save settings")
         {
             roundToFiveMinutes.IsChecked = roundAutomatically;
+            appearance.SelectedItem = currentAppearance is "Light" or "Dark" ? currentAppearance : "System default";
+            dailyTarget.Value = dailyTargetHours ?? 8m;
+            try
+            {
+                originalStartup = LoginStartup.Read();
+                startup.IsChecked = originalStartup != null;
+            }
+            catch (Exception error) when (error is UnauthorizedAccessException or System.IO.IOException or System.Security.SecurityException)
+            {
+                startup.IsEnabled = false;
+                startup.Content = "Start with computer is unavailable for this account";
+            }
             if (existing != null)
             {
                 tenant.Text = existing.Tenant;
@@ -131,7 +154,15 @@ namespace SimplicateTracker
             Fields.Children.Add(Field("API key", key));
             Fields.Children.Add(Field("API secret", secret));
             Fields.Children.Add(Field("Employee name or ID", employeeControls));
-            Fields.Children.Add(roundToFiveMinutes);
+            var preferences = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,3*") };
+            var theme = Field("Appearance", appearance);
+            theme.Margin = new Thickness(0, 0, 12, 0);
+            var target = Field("Daily hours if schedule is unavailable", dailyTarget);
+            Grid.SetColumn(target, 1);
+            preferences.Children.Add(theme);
+            preferences.Children.Add(target);
+            Fields.Children.Add(preferences);
+            Fields.Children.Add(new StackPanel { Children = { roundToFiveMinutes, startup } });
             SetMessage("Use your own Simplicate API key and secret.");
 
             tenant.PropertyChanged += ConnectionChanged;
@@ -139,6 +170,25 @@ namespace SimplicateTracker
             secret.PropertyChanged += ConnectionChanged;
             lookup.Click += async (sender, args) => await FindEmployeesAsync();
             SaveButton.Click += (sender, args) => Complete();
+        }
+
+        internal void SavePreferences(Action saveState)
+        {
+            bool enabled = startup.IsChecked == true;
+            bool changed = startup.IsEnabled && enabled != (originalStartup != null);
+            if (changed)
+                LoginStartup.Write(enabled ? LoginStartup.Registration() : null);
+            try
+            {
+                saveState();
+            }
+            catch
+            {
+                if (changed)
+                    LoginStartup.Write(originalStartup);
+                throw;
+            }
+            ThemePalette.Apply(Appearance);
         }
 
         private void ConnectionChanged(object sender, AvaloniaPropertyChangedEventArgs args)
@@ -202,6 +252,9 @@ namespace SimplicateTracker
                 string id = selected == null ? input : selected.Id;
                 if (!id.StartsWith("employee:", StringComparison.Ordinal) || id.Length == 9 || id.Any(char.IsWhiteSpace))
                     throw new InvalidOperationException("Select your employee or enter an ID starting with employee:.");
+
+                if (dailyTarget.Value is not decimal hours || hours < 0.25m || hours > 24m || hours % 0.25m != 0)
+                    throw new InvalidOperationException("Choose a daily target of 15 minutes to 24 hours, in quarter-hour increments.");
 
                 Settings = new ConnectionSettings
                 {
@@ -313,7 +366,7 @@ namespace SimplicateTracker
             };
         }
 
-        private static string DisplayTime(string value)
+        internal static string DisplayTime(string value)
         {
             DateTime timestamp;
             if (!SimplicateApi.TryCalendarMinute(value, out timestamp))
@@ -322,7 +375,7 @@ namespace SimplicateTracker
             return timestamp.ToString("HH:mm", CultureInfo.InvariantCulture);
         }
 
-        private static bool TryClock(string value, bool isEnd, out TimeSpan time)
+        internal static bool TryClock(string value, bool isEnd, out TimeSpan time)
         {
             DateTime parsed;
             bool valid = DateTime.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed);

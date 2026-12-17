@@ -3,6 +3,8 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
+    <string>Simplicate Time</string>
+    <key>CFBundleDisplayName</key>
     <string>Simplicate Time Tracker</string>
     <key>CFBundleIdentifier</key>
     <string>com.github.DjimSchaap.simplicate-tracker</string>

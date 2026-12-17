@@ -65,6 +65,8 @@ Section "${TRACKER_NAME}"
   File "..\Quickstart.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$DESKTOP\${TRACKER_NAME}.lnk" "$INSTDIR\SimplicateTimeTracker.exe"
+  CreateDirectory "$SMPROGRAMS"
+  CreateShortcut "$SMPROGRAMS\${TRACKER_NAME}.lnk" "$INSTDIR\SimplicateTimeTracker.exe"
 
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${TRACKER_NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${TRACKER_VERSION}"
@@ -85,6 +87,11 @@ SectionEnd
 Section "Uninstall"
   !insertmacro RequireClosedTracker
   SetShellVarContext current
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${TRACKER_DIR}"
+  ${If} $0 == '"$INSTDIR\SimplicateTimeTracker.exe" --startup'
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${TRACKER_DIR}"
+  ${EndIf}
+  Delete "$SMPROGRAMS\${TRACKER_NAME}.lnk"
   Delete "$DESKTOP\${TRACKER_NAME}.lnk"
   Delete "$INSTDIR\SimplicateTimeTracker.exe"
   Delete "$INSTDIR\Quickstart.txt"
