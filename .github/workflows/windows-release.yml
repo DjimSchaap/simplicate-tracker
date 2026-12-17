@@ -57,7 +57,7 @@ jobs:
 
   macos:
     needs: validate
-    runs-on: macos-26
+    runs-on: macos-26-intel
     outputs:
       signed: ${{ steps.notarize.outputs.signed }}
     steps:
