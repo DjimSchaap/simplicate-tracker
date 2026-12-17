@@ -79,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "$CERTIFICATE$PASSWORD$NOTARY_KEY$KEY_ID$ISSUER" ]]; then
-            echo "Apple signing is unconfigured. Mac disk images will be test artifacts only."
+            echo "Publishing both macOS disk images with ad-hoc signatures and an unnotarized label."
             exit 0
           fi
           : "${CERTIFICATE:?Missing MAC_CERTIFICATE_BASE64}" "${NOTARY_KEY:?Missing MAC_NOTARY_KEY_BASE64}"
@@ -117,7 +117,7 @@ jobs:
           echo "signed=yes" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.notarize.outputs.signed == 'yes' && 'macos' || 'macos-test' }}
+          name: macos
           path: dist/*.dmg
           if-no-files-found: error
           compression-level: 0
@@ -137,11 +137,17 @@ jobs:
           MAC_SIGNED: ${{ needs.macos.outputs.signed }}
         run: |
           version=${RELEASE_TAG#v}
-          files=("dist/windows/SimplicateTimeTracker-Setup-$version.exe")
-          if [[ "$MAC_SIGNED" == yes ]]; then
-            files+=("dist/macos/SimplicateTimeTracker-$version-osx-arm64.dmg" "dist/macos/SimplicateTimeTracker-$version-osx-x64.dmg")
-          fi
-          for file in "${files[@]}"; do
+          windows="dist/windows/SimplicateTimeTracker-Setup-$version.exe"
+          arm64="dist/macos/SimplicateTimeTracker-$version-osx-arm64.dmg"
+          intel="dist/macos/SimplicateTimeTracker-$version-osx-x64.dmg"
+          for file in "$windows" "$arm64" "$intel"; do
             test -s "$file" || { echo "Missing expected asset $file" >&2; exit 1; }
           done
-          gh release create "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          mac_label=""
+          if [[ "$MAC_SIGNED" != yes ]]; then
+            mac_label=" (unnotarized)"
+          fi
+          gh release create "$RELEASE_TAG" "$windows" \
+            "$arm64#macOS for Apple silicon (arm64) - DMG$mac_label" \
+            "$intel#macOS for Intel (x64) - DMG$mac_label" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
