@@ -5,7 +5,7 @@
     <RootNamespace>SimplicateTracker</RootNamespace>
     <AssemblyTitle>Simplicate Time Tracker</AssemblyTitle>
     <Product>Simplicate Time Tracker</Product>
-    <Version>2.1.1</Version>
+    <Version>2.1.2</Version>
     <ApplicationIcon>Tracker.ico</ApplicationIcon>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
