@@ -325,7 +325,8 @@ namespace SimplicateTracker
         {
             if (OperatingSystem.IsMacOS())
             {
-                string architecture = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64";
+                // Prefer the native build even when the current tracker runs under Rosetta.
+                string architecture = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64";
                 return "SimplicateTimeTracker-" + version.ToString(3) + "-osx-" + architecture + ".dmg";
             }
             return "SimplicateTimeTracker-Setup-" + version.ToString(3) + ".exe";

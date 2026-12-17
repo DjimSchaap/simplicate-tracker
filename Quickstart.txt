@@ -69,10 +69,13 @@ SIMPLICATE TIME TRACKER
 7. In Settings, choose System default, Light or Dark for appearance. Enable
    Start with computer to launch in the tray or menu bar when you sign in.
 8. The tracker checks GitHub Releases at startup and every hour while running.
-   You can also choose Check for updates from the tray or menu bar. Stop your
-   timer, then choose Install update when a new release is available.
-   On macOS, download unnotarized updates manually from GitHub Releases.
-   Quit the tracker, drag the new app into Applications and choose Replace.
+   You can update during a timer or interruption. Time keeps counting while
+   the tracker is closed and the original start time returns when you reopen it.
+   On Windows, choose Install update and confirm to start Windows Setup.
+   On macOS, choose Check for updates from the menu bar. If a newer release
+   exists, your browser opens the DMG download for your Mac. Background checks
+   offer a Download DMG button. Once downloaded, quit the tracker, open the DMG,
+   drag the app into Applications, choose Replace and reopen the tracker.
 
 The timer logs start and end times in Amsterdam and splits sessions that cross
 midnight. Time is recorded in whole minutes. If a clock change makes the elapsed

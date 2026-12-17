@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -43,17 +42,16 @@ namespace SimplicateTracker
         private void UpdateInstallerAvailability()
         {
             bool offered = availableUpdate != null;
-            bool running = state.ActiveTimer != null;
             trayCheckForUpdates.IsEnabled = !busy && !checkingUpdates;
             trayInstallUpdate.IsVisible = offered;
-            trayInstallUpdate.IsEnabled = offered && !running && !busy && !checkingUpdates;
+            trayInstallUpdate.IsEnabled = offered && !busy && !checkingUpdates;
             installUpdate.IsVisible = offered;
             installUpdate.IsEnabled = trayInstallUpdate.IsEnabled;
             if (offered)
             {
                 string version = "v" + availableUpdate.Version.ToString(3);
-                trayInstallUpdate.Header = "Install update " + version;
-                installUpdate.Content = running ? version + " available after stopping" : trayInstallUpdate.Header;
+                trayInstallUpdate.Header = (OperatingSystem.IsMacOS() ? "Download DMG " : "Install update ") + version;
+                installUpdate.Content = trayInstallUpdate.Header;
             }
         }
 
@@ -79,8 +77,8 @@ namespace SimplicateTracker
                 {
                     if (found == null)
                         SetStatus("The tracker is up to date (v" + currentVersion.ToString(3) + ").");
-                    else if (state.ActiveTimer != null)
-                        SetStatus("An update is available. Stop the timer before installing it.");
+                    else if (OperatingSystem.IsMacOS())
+                        await OpenMacDownloadAsync(found);
                     else
                         SetStatus("An update is available.");
                 }
@@ -98,39 +96,31 @@ namespace SimplicateTracker
             }
         }
 
-        private static async Task OpenMacUpdateAsync(string path, CancellationToken token)
+        private async Task OpenMacDownloadAsync(UpdateRelease release)
         {
-            // Validate Apple's notarization ticket before opening the verified release image in Finder.
-            var assess = new ProcessStartInfo("/usr/sbin/spctl")
-            {
-                UseShellExecute = false,
-                ArgumentList = { "--assess", "--type", "open", "--context", "context:primary-signature", path }
-            };
-            using var check = Process.Start(assess);
-            if (check == null)
-                throw new InvalidOperationException("macOS could not start the disk image check.");
-            await check.WaitForExitAsync(token).WaitAsync(TimeSpan.FromSeconds(30));
-            if (check.ExitCode != 0)
-                throw new InvalidOperationException("macOS could not verify the downloaded disk image.");
-
-            using var open = Process.Start(new ProcessStartInfo("/usr/bin/open") { UseShellExecute = false, ArgumentList = { path } });
-            if (open == null)
-                throw new InvalidOperationException("macOS could not start Finder.");
-            await open.WaitForExitAsync(token).WaitAsync(TimeSpan.FromSeconds(15));
-            if (open.ExitCode != 0)
-                throw new InvalidOperationException("macOS could not open the downloaded disk image.");
+            // GitHubUpdates validates the repository, tag and architecture-specific URL.
+            if (!await Launcher.LaunchUriAsync(release.DownloadUrl))
+                throw new InvalidOperationException("Could not open the DMG in your browser. Download it from GitHub Releases.");
+            if (!exited)
+                SetStatus("Check your browser for the DMG. Quit the tracker, replace it in Applications and reopen it. Running timers keep counting.");
         }
 
         private async Task InstallUpdateAsync()
         {
             UpdateRelease release = availableUpdate;
-            if (release == null || state.ActiveTimer != null)
+            if (release == null || checkingUpdates || exited)
                 return;
 
+            if (OperatingSystem.IsMacOS())
+            {
+                await OpenMacDownloadAsync(release);
+                return;
+            }
+
             string version = "v" + release.Version.ToString(3);
-            string instructions = OperatingSystem.IsMacOS()
-                ? "The tracker will close. Drag the new app into Applications and choose Replace."
-                : "The tracker will close when Windows Setup opens.";
+            string instructions = "The tracker will close when Windows Setup opens.";
+            if (state.ActiveTimer != null)
+                instructions += " Your timer will keep counting. Reopen the tracker after setup to continue.";
             if (!await Prompt.ShowAsync(this, "Install " + version + "? " + instructions, "Install tracker update", confirm: true))
                 return;
 
@@ -145,13 +135,16 @@ namespace SimplicateTracker
                 if (lifetime.IsCancellationRequested || exited)
                     return;
 
+                if (state.ActiveTimer != null)
+                    store.Save(state);
+
                 SetStatus("Opening the installer for " + version + "…");
                 if (launchUpdate != null)
                     launchUpdate(installer, release.DownloadUrl, release.Sha256);
                 else if (OperatingSystem.IsWindows())
                     WindowsUpdateInstaller.Start(installer, release.DownloadUrl, release.Sha256);
                 else
-                    await OpenMacUpdateAsync(installer, lifetime);
+                    throw new PlatformNotSupportedException("The update installer requires Windows.");
                 installerStarted = true;
                 exited = true;
                 Close();
