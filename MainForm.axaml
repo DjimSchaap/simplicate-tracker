@@ -116,13 +116,13 @@
     </Grid>
     <Border Grid.Row="1" Classes="section" Margin="0,0,0,16">
       <Grid RowDefinitions="Auto,Auto">
-        <Border Background="{DynamicResource TrackerClock}" CornerRadius="9,9,0,0" Padding="18,12">
-          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
+        <Border x:Name="timerHeader" Background="{DynamicResource TrackerClock}" Padding="18,12">
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto">
             <Ellipse x:Name="runningIndicator" Width="11" Height="11" Fill="#4CA830" Margin="0,0,10,0"
                      VerticalAlignment="Center" />
             <TextBlock Grid.Column="1" x:Name="elapsed" Text="00:00:00" FontSize="34" FontWeight="SemiBold"
                        FontFamily="Consolas, Menlo, monospace" Foreground="White" VerticalAlignment="Center" />
-            <TextBlock x:Name="activity" Grid.Column="2" Foreground="#E2F1FF" TextTrimming="CharacterEllipsis"
+            <TextBlock x:Name="activity" Grid.Column="2" Foreground="#E2F1FF" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #activity.Text}"
                        VerticalAlignment="Center" TextAlignment="Right" Margin="16,0,0,0" />
             <Button x:Name="editStart" Grid.Column="3" Content="Edit start" Margin="14,0,0,0" VerticalAlignment="Center"
                     AutomationProperties.Name="Edit timer start" />
@@ -130,9 +130,16 @@
                     ToolTip.Tip="Save this segment and start an interruption. Finish it to resume this booking." />
             <Button x:Name="discardTimer" Grid.Column="4" Content="Discard timer" Margin="8,0,0,0"
                     Foreground="{DynamicResource TrackerDanger}" VerticalAlignment="Center" />
+            <Button x:Name="compactStartStop" Grid.Column="6" Classes="accent" FontWeight="SemiBold"
+                    Content="{Binding #startStop.Content}" IsEnabled="{Binding #startStop.IsEnabled}"
+                    Height="36" MinWidth="84" Margin="8,0,0,0" VerticalAlignment="Center" />
+            <Button x:Name="foldTimer" Grid.Column="7" Width="34" Height="34" Padding="0"
+                    Margin="8,0,0,0" VerticalAlignment="Center">
+              <PathIcon x:Name="foldChevron" Width="14" Height="8" Data="M0,6.6 L7,0 14,6.6 12.6,8 7,2.7 1.4,8 Z" />
+            </Button>
           </Grid>
         </Border>
-        <Grid Grid.Row="1" Margin="18,13,18,17" RowDefinitions="Auto,Auto">
+        <Grid x:Name="timerDetails" Grid.Row="1" Margin="18,13,18,17" RowDefinitions="Auto,Auto">
           <Grid ColumnDefinitions="*,14,*">
             <StackPanel Spacing="5">
               <TextBlock Classes="caption" Text="Project" />

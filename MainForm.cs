@@ -69,13 +69,16 @@ namespace SimplicateTracker
             workDate.DisplayDateEnd = currentDay;
             workDate.SelectedDate = currentDay;
             InitializeWeek();
+            ApplyTimerLayout();
             RestoreActiveBooking();
             RenderEntries();
             UpdateClock();
             UpdateAvailability();
 
             settings.Click += async (sender, args) => await RunAsync(ConfigureAsync);
-            startStop.Click += async (sender, args) => await RunAsync(state.ActiveTimer == null ? (Func<Task>)StartAsync : StopAsync);
+            startStop.Click += ToggleTimer;
+            compactStartStop.Click += ToggleTimer;
+            foldTimer.Click += (_, _) => ToggleTimerDetails();
             editStart.Click += async (sender, args) => await RunAsync(EditStartAsync);
             discardTimer.Click += async (_, _) => await RunAsync(DiscardTimerAsync);
             interrupt.Click += async (_, _) => await RunAsync(InterruptAsync);
@@ -470,6 +473,44 @@ namespace SimplicateTracker
                 await Task.WhenAll(LoadProjectsAndOptionsAsync(), ShowingWeek || followToday ? LoadOverviewAsync() : Task.CompletedTask);
             else
                 RenderEntries();
+        }
+
+        private async void ToggleTimer(object sender, RoutedEventArgs args) =>
+            await RunAsync(state.ActiveTimer == null ? StartAsync : StopAsync);
+
+        private void ToggleTimerDetails()
+        {
+            state.TimerCollapsed = !state.TimerCollapsed;
+            try
+            {
+                store.Save(state);
+            }
+            catch (Exception error)
+            {
+                state.TimerCollapsed = !state.TimerCollapsed;
+                SetStatus("Could not save timer layout. " + error.Message, true);
+                return;
+            }
+            ApplyTimerLayout();
+            UpdateClock();
+        }
+
+        private void ApplyTimerLayout()
+        {
+            bool collapsed = state.TimerCollapsed;
+            if (collapsed)
+            {
+                HideProjectResults();
+                options.IsDropDownOpen = false;
+                descriptionPopup.IsOpen = false;
+            }
+            timerDetails.IsVisible = !collapsed;
+            compactStartStop.IsVisible = collapsed;
+            timerHeader.CornerRadius = collapsed ? new CornerRadius(9) : new CornerRadius(9, 9, 0, 0);
+            foldChevron.RenderTransform = new RotateTransform(collapsed ? 180 : 0);
+            string action = collapsed ? "Show timer details" : "Hide timer details";
+            ToolTip.SetTip(foldTimer, action);
+            AutomationProperties.SetName(foldTimer, action);
         }
 
         private async Task StartAsync()
@@ -1179,6 +1220,7 @@ namespace SimplicateTracker
             bool unassigned = state.ActiveTimer?.HasBooking == false;
             bool hasSelectableOptions = options.Items.Count > (savedBookingOption == null ? 0 : 1);
             settings.IsEnabled = !busy;
+            foldTimer.IsEnabled = !busy;
             overviewTabs.IsEnabled = !busy;
             weekControls.IsEnabled = !busy;
             showWeekend.IsEnabled = !busy;
@@ -1209,6 +1251,7 @@ namespace SimplicateTracker
             }
             else
                 ToolTip.SetTip(startStop, null);
+            ToolTip.SetTip(compactStartStop, ToolTip.GetTip(startStop));
             startStop.Content = running ? stopLabel : "Start";
             trayStop.Header = stopLabel;
             startStop.IsEnabled = !busy && (running ? unassigned || canStop : connected);
@@ -1258,7 +1301,7 @@ namespace SimplicateTracker
             if (active == null)
             {
                 elapsed.Text = "00:00:00";
-                activity.Text = state.Settings == null ? "Connect Simplicate to start" : "Ready";
+                activity.Text = IdleActivity();
                 tray.ToolTipText = availableUpdate == null ? Title : "Update available · v" + availableUpdate.Version.ToString(3);
                 return;
             }
@@ -1267,12 +1310,28 @@ namespace SimplicateTracker
             if (span < TimeSpan.Zero)
                 span = TimeSpan.Zero;
             elapsed.Text = string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}:{2:00}", (long)span.TotalHours, span.Minutes, span.Seconds);
-            activity.Text = string.Join("  ·  ", new[] { active.ProjectName ?? "No project selected", active.TypeName, active.Note }
-                .Where(value => !string.IsNullOrWhiteSpace(value)));
-            if (state.InterruptedTimer != null)
-                activity.Text = "Interruption  ·  " + activity.Text;
+            string prefix = state.InterruptedTimer == null ? string.Empty : "Interruption  ·  ";
+            activity.Text = prefix + FormatActivity(active.ProjectName, active.TypeName, active.Note);
             tray.ToolTipText = "Simplicate timer  " + elapsed.Text;
         }
+
+        private string IdleActivity()
+        {
+            if (state.Settings == null)
+                return "Connect Simplicate to start";
+            if (!state.TimerCollapsed)
+                return "Ready";
+
+            string project = searchingProjects || committedProjectId == null ? null : projects.Text;
+            if (project == null && string.IsNullOrWhiteSpace(note.Text))
+                return "Ready";
+            var option = project == null ? null : options.SelectedItem as BookingOption;
+            return FormatActivity(project, option?.TypeName, note.Text);
+        }
+
+        private static string FormatActivity(string project, string type, string description) =>
+            string.Join("  ·  ", new[] { project ?? "No project selected", type, description }
+                .Where(value => !string.IsNullOrWhiteSpace(value)));
 
         private static string FormatMinutes(int minutes)
         {

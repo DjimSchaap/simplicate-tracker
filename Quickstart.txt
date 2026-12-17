@@ -25,6 +25,8 @@ SIMPLICATE TIME TRACKER
    registration dates to show available choices. Use Refresh to reload them.
    While it runs, you can change those fields or choose Edit start to adjust the
    timer's start date and time. The changes apply to the current session.
+   Use the arrow on the right of the timer to hide or show the booking fields.
+   Start and Stop stay available. The tracker remembers your layout.
    Click Description to reuse one of the last five distinct descriptions for
    this project, or type a new one. The tracker remembers descriptions from
    finished timers and days you view, separately for each workspace and employee.

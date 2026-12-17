@@ -17,6 +17,7 @@ namespace SimplicateTracker
         [DataMember(EmitDefaultValue = false)] public string Appearance { get; set; }
         [DataMember(EmitDefaultValue = false)] public decimal? DailyTargetHours { get; set; }
         [DataMember(EmitDefaultValue = false)] public bool HideWeekend { get; set; }
+        [DataMember(EmitDefaultValue = false)] public bool TimerCollapsed { get; set; }
         [DataMember] public RunningTimer ActiveTimer { get; set; }
         [DataMember(EmitDefaultValue = false)] public RunningTimer InterruptedTimer { get; set; }
         [DataMember(EmitDefaultValue = false)] internal List<FavouriteBooking> Favourites { get; set; }
