@@ -51,6 +51,14 @@ SIMPLICATE TIME TRACKER
    Where Simplicate permits deletion, select a saved entry and choose Delete
    entry. Confirming removes that registration from Simplicate. Discard local
    entry only removes the pending copy on this device.
+   In Weekly overview, choose the ISO week number and year. The arrows move
+   one week at a time. This week returns to the current Monday through Sunday.
+   Weekend is on by default. Turn it off to show Monday through Friday and
+   calculate progress for those five days. The tracker remembers your choice.
+   Each column shows the day's saved total and entries in time order. Click
+   a day heading to open its daily overview. The weekly target adds your
+   scheduled hours and uses the fallback target on weekdays missing a schedule.
+   Pending and running time count toward progress once saved in Simplicate.
 5. If a save fails, select the local entry on its work date. Use Edit entry to correct
    its times or description, then Sync entry. Use Check save when the app
    could not tell whether the previous request reached Simplicate.

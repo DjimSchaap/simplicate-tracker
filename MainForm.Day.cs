@@ -12,11 +12,16 @@ namespace SimplicateTracker
 {
     internal sealed partial class MainForm
     {
+        private int FallbackDayMinutes => (int)Math.Round((state.DailyTargetHours ?? 8m) * 60m);
+
+        private static string ProgressText(int saved, int target) =>
+            target == 0 ? "No scheduled hours" : $"{Math.Round(saved * 100d / target)}% of {FormatMinutes(target)}";
+
         private void UpdateDayProgress()
         {
             DateTime date = SelectedDay;
             int? scheduled = bookingCatalog?.ScheduledMinutes(date);
-            int target = scheduled ?? (int)Math.Round((state.DailyTargetHours ?? 8m) * 60m);
+            int target = scheduled ?? FallbackDayMinutes;
             int saved = loadedDate == date ? remote.Sum(hour => hour.Minutes) : 0;
             int pending = state.Pending.Where(entry => entry.WorkDate == date).Sum(entry => entry.Minutes);
             int active = DaySummary.ActiveMinutes(date, state.ActiveTimer, DateTimeOffset.UtcNow);
@@ -33,8 +38,7 @@ namespace SimplicateTracker
             progressLabel.IsVisible = loaded;
             dayProgress.Maximum = Math.Max(1, target);
             dayProgress.Value = Math.Min(saved, target);
-            progressLabel.Text = target == 0 ? "No scheduled hours" :
-                $"{Math.Round(saved * 100d / target)}% of {FormatMinutes(target)}";
+            progressLabel.Text = ProgressText(saved, target);
             string source = scheduled.HasValue ? "Simplicate schedule" : "Daily target from Settings";
             ToolTip.SetTip(progressLabel, source);
             ToolTip.SetTip(dayProgress, source + " · Saved hours include leave.");

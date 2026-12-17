@@ -174,12 +174,19 @@ namespace SimplicateTracker
                 .OrderBy(employee => employee.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
-        public async Task<List<HourEntry>> GetHoursAsync(string employeeId, DateTime workDate)
+        public Task<List<HourEntry>> GetHoursAsync(string employeeId, DateTime workDate) =>
+            GetHoursForDaysAsync(employeeId, workDate.Date, 1);
+
+        internal Task<List<HourEntry>> GetWeekHoursAsync(string employeeId, DateTime monday) =>
+            GetHoursForDaysAsync(employeeId, monday.Date, 7);
+
+        private async Task<List<HourEntry>> GetHoursForDaysAsync(string employeeId, DateTime firstDay, int dayCount)
         {
             RequireId(employeeId, "Select a Simplicate employee.");
+            DateTime endExclusive = firstDay.AddDays(dayCount);
             string query = HoursPath + "?q[employee.id]=" + Escape(employeeId) +
-                "&q[start_date][ge]=" + Escape(SqlTimestamp(workDate.Date)) +
-                "&q[start_date][lt]=" + Escape(SqlTimestamp(workDate.Date.AddDays(1))) +
+                "&q[start_date][ge]=" + Escape(SqlTimestamp(firstDay)) +
+                "&q[start_date][lt]=" + Escape(SqlTimestamp(endExclusive)) +
                 "&select=id,source,start_date,end_date,is_time_defined,hours,duration_in_minutes,note,employee.,project.,projectservice.,type.,leave_id,absence_id,locked,is_editable,is_deletable";
             var rows = await GetCollectionAsync(query).ConfigureAwait(false);
             var hours = new List<HourEntry>();
@@ -188,7 +195,7 @@ namespace SimplicateTracker
                 DateTime actualDate;
                 string start = Text(row, "start_date");
                 if (Text(Object(row, "employee"), "id") != employeeId ||
-                    !TryDate(start, out actualDate) || actualDate != workDate.Date)
+                    !TryDate(start, out actualDate) || actualDate < firstDay || actualDate >= endExclusive)
                 {
                     continue;
                 }

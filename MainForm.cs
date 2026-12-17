@@ -68,6 +68,7 @@ namespace SimplicateTracker
             currentDay = TrackerClock.Today(DateTimeOffset.UtcNow);
             workDate.DisplayDateEnd = currentDay;
             workDate.SelectedDate = currentDay;
+            InitializeWeek();
             RestoreActiveBooking();
             RenderEntries();
             UpdateClock();
@@ -107,7 +108,10 @@ namespace SimplicateTracker
                     return;
                 }
                 if (!settingDate && !busy)
+                {
+                    SetWeek(SelectedDay);
                     await RunAsync(RefreshDayAsync);
+                }
             };
             Opened += async (_, _) => await InitializeTrackerAsync();
             PropertyChanged += (_, args) =>
@@ -126,6 +130,7 @@ namespace SimplicateTracker
             Closed += (_, _) =>
             {
                 exited = true;
+                overviewRead = null;
                 updateLifetime.Cancel();
                 updateTimer.Stop();
                 releaseUpdates.Dispose();
@@ -173,6 +178,7 @@ namespace SimplicateTracker
                 busy = false;
                 if (!exited)
                 {
+                    RenderWeek();
                     UpdateClock();
                     UpdateAvailability();
                 }
@@ -239,6 +245,8 @@ namespace SimplicateTracker
 
             remote.Clear();
             loadedDate = null;
+            weekHours = null;
+            overviewRead = null;
             if (prior == null || prior.Tenant != next.Tenant || prior.EmployeeId != next.EmployeeId)
                 note.Text = string.Empty;
             ClearPickers();
@@ -263,7 +271,7 @@ namespace SimplicateTracker
             }
 
             SetStatus("Refreshing from Simplicate…");
-            await Task.WhenAll(LoadProjectsAndOptionsAsync(), LoadDayAsync());
+            await Task.WhenAll(LoadProjectsAndOptionsAsync(), LoadOverviewAsync());
         }
 
         private async Task RefreshDayAsync()
@@ -429,10 +437,10 @@ namespace SimplicateTracker
             updatingPickers = false;
         }
 
-        private async Task LoadDayAsync()
+        private Task LoadDayAsync() => ReadOverviewAsync(false);
+
+        private void ApplyDay(DateTime requested, List<HourEntry> result)
         {
-            DateTime requested = SelectedDay;
-            List<HourEntry> result = await api.GetHoursAsync(state.Settings.EmployeeId, requested);
             loadedDate = requested;
             remote = result;
             RenderEntries();
@@ -444,6 +452,8 @@ namespace SimplicateTracker
         {
             DateTime today = TrackerClock.Today(DateTimeOffset.UtcNow);
             bool followToday = SelectedDay == currentDay;
+            if (weekStart == MondayOf(currentDay))
+                SetWeek(today);
             currentDay = today;
             settingDate = true;
             try
@@ -457,7 +467,7 @@ namespace SimplicateTracker
                 settingDate = false;
             }
             if (api != null)
-                await Task.WhenAll(LoadProjectsAndOptionsAsync(), followToday ? LoadDayAsync() : Task.FromResult(0));
+                await Task.WhenAll(LoadProjectsAndOptionsAsync(), ShowingWeek || followToday ? LoadOverviewAsync() : Task.CompletedTask);
             else
                 RenderEntries();
         }
@@ -778,7 +788,7 @@ namespace SimplicateTracker
 
             try
             {
-                await LoadDayAsync();
+                await LoadOverviewAsync();
             }
             catch (Exception error)
             {
@@ -1169,6 +1179,10 @@ namespace SimplicateTracker
             bool unassigned = state.ActiveTimer?.HasBooking == false;
             bool hasSelectableOptions = options.Items.Count > (savedBookingOption == null ? 0 : 1);
             settings.IsEnabled = !busy;
+            overviewTabs.IsEnabled = !busy;
+            weekControls.IsEnabled = !busy;
+            showWeekend.IsEnabled = !busy;
+            thisWeek.IsEnabled = weekStart != MondayOf(currentDay);
             favourites.IsEnabled = !busy && connected;
             pendingDates.IsEnabled = !busy;
             addEntry.IsEnabled = !busy && connected && bookingCatalog != null;
@@ -1240,6 +1254,7 @@ namespace SimplicateTracker
         {
             RunningTimer active = state.ActiveTimer;
             UpdateDayProgress();
+            UpdateLiveWeek();
             if (active == null)
             {
                 elapsed.Text = "00:00:00";
