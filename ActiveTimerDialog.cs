@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 
 namespace SimplicateTracker
@@ -27,6 +28,7 @@ namespace SimplicateTracker
 
             Fields.Children.Add(Field("Start date (Amsterdam)", datePicker));
             Fields.Children.Add(Field("Start time (24-hour HH:mm)", startTime));
+            Opened += (_, _) => startTime.Focus(NavigationMethod.Tab);
             SaveButton.Click += (sender, args) => Complete();
             datePicker.SelectedDateChanged += (sender, args) => SetMessage(string.Empty);
             startTime.TextChanged += (sender, args) => SetMessage(string.Empty);
@@ -36,7 +38,7 @@ namespace SimplicateTracker
         {
             if (!datePicker.SelectedDate.HasValue)
             {
-                SetMessage("Choose a start date.", true);
+                ShowError(datePicker, "Choose a start date.");
                 return;
             }
 
@@ -44,7 +46,7 @@ namespace SimplicateTracker
             string error;
             if (!TryResolveStart(datePicker.SelectedDate.Value.Date, startTime.Text, originalStart, DateTimeOffset.UtcNow, out selected, out error))
             {
-                SetMessage(error, true);
+                ShowError(startTime, error);
                 return;
             }
 

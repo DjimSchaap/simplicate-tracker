@@ -8,7 +8,6 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 
@@ -69,6 +68,8 @@ namespace SimplicateTracker
             workDate.DisplayDateEnd = currentDay;
             workDate.SelectedDate = currentDay;
             InitializeWeek();
+            InitializeLayout();
+            InitializeSimpleMode();
             ApplyTimerLayout();
             RestoreActiveBooking();
             RenderEntries();
@@ -101,7 +102,10 @@ namespace SimplicateTracker
             note.PropertyChanged += (_, args) =>
             {
                 if (args.Property == TextBox.TextProperty)
+                {
                     SaveActiveNote();
+                    UpdatePinButton();
+                }
             };
             workDate.SelectedDateChanged += async (_, _) =>
             {
@@ -475,8 +479,14 @@ namespace SimplicateTracker
                 RenderEntries();
         }
 
-        private async void ToggleTimer(object sender, RoutedEventArgs args) =>
+        private async void ToggleTimer(object sender, RoutedEventArgs args)
+        {
+            bool fromSimple = simpleStartStop.IsFocused;
             await RunAsync(state.ActiveTimer == null ? StartAsync : StopAsync);
+            // The busy state temporarily disables Start/Stop, which clears keyboard focus.
+            if (fromSimple && simpleView.IsVisible && FocusManager?.GetFocusedElement() == null)
+                simpleStartStop.Focus(NavigationMethod.Tab);
+        }
 
         private void ToggleTimerDetails()
         {
@@ -495,22 +505,31 @@ namespace SimplicateTracker
             UpdateClock();
         }
 
+        private void CloseBookingPickers()
+        {
+            HideProjectResults();
+            options.IsDropDownOpen = false;
+            descriptionPopup.IsOpen = false;
+        }
+
         private void ApplyTimerLayout()
         {
-            bool collapsed = state.TimerCollapsed;
+            bool simple = simpleView.IsVisible;
+            bool collapsed = simple ? simpleCollapsed : state.TimerCollapsed;
             if (collapsed)
-            {
-                HideProjectResults();
-                options.IsDropDownOpen = false;
-                descriptionPopup.IsOpen = false;
-            }
+                CloseBookingPickers();
+            ArrangeActivity();
             timerDetails.IsVisible = !collapsed;
-            compactStartStop.IsVisible = collapsed;
-            timerHeader.CornerRadius = collapsed ? new CornerRadius(9) : new CornerRadius(9, 9, 0, 0);
-            foldChevron.RenderTransform = new RotateTransform(collapsed ? 180 : 0);
+            compactStartStop.IsVisible = !simple && collapsed;
+            startStop.IsVisible = !simple;
+            var header = simple ? simpleView : timerHeader;
+            var arrow = simple ? simpleChevron : foldChevron;
+            var button = simple ? simpleFold : foldTimer;
+            header.CornerRadius = collapsed ? new CornerRadius(9) : new CornerRadius(9, 9, 0, 0);
+            arrow.RenderTransform = new RotateTransform(collapsed ? 180 : 0);
             string action = collapsed ? "Show timer details" : "Hide timer details";
-            ToolTip.SetTip(foldTimer, action);
-            AutomationProperties.SetName(foldTimer, action);
+            ToolTip.SetTip(button, action);
+            AutomationProperties.SetName(button, action);
         }
 
         private async Task StartAsync()
@@ -802,7 +821,7 @@ namespace SimplicateTracker
             if (!running.HasBooking)
             {
                 string message = next == null ? "Time saved locally." : "Previous timer resumed. Interruption saved locally.";
-                SetStatus(message + " Select the unassigned entry and choose Assign entry.");
+                SetStatus(message + " Choose Assign entry in the daily overview.");
                 return;
             }
             if (api == null)
@@ -1109,60 +1128,6 @@ namespace SimplicateTracker
             UpdateAvailability();
         }
 
-        private void AddRow(HourEntry hour, object tag, string syncState, string detail, string selectedId)
-        {
-            string booking = string.Join(" / ", new[] { hour.ProjectName, hour.ServiceName, hour.TypeName }
-                .Where(value => !string.IsNullOrWhiteSpace(value)));
-            string description = (hour.Note ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ");
-            var values = new[]
-            {
-                FormatOverviewTime(hour, hour.StartDate), FormatOverviewTime(hour, hour.EndDate), FormatMinutes(hour.Minutes),
-                hour.ProjectName, hour.TypeName, description, syncState
-            };
-            var cells = new Grid { ColumnDefinitions = new ColumnDefinitions("50,54,54,72,3*,2.5*,3.5*,86") };
-            cells.Children.Add(CreateRowTimer(hour, booking, description));
-            for (int i = 0; i < values.Length; i++)
-            {
-                var cell = new TextBlock
-                {
-                    Text = values[i], TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 6, 0),
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                if (i == 6)
-                    ThemePalette.SetText(cell, tag is PendingEntry ? "Danger" : "Muted");
-                Grid.SetColumn(cell, i + 1);
-                cells.Children.Add(cell);
-            }
-
-            var row = new ListBoxItem { Content = cells, Tag = tag };
-            ToolTip.SetTip(row, string.Join("\n", new[] { booking, description, detail }.Where(value => !string.IsNullOrWhiteSpace(value))));
-            AutomationProperties.SetName(row, string.Join(" ", values));
-            entries.Items.Add(row);
-            if (selectedId != null && EntryKey(tag) == selectedId)
-                entries.SelectedItem = row;
-        }
-
-        private Button CreateRowTimer(HourEntry hour, string booking, string description)
-        {
-            var play = new Button
-            {
-                Classes = { "startFromEntry" },
-                Margin = new Thickness(0, 0, 8, 0),
-                Content = new PathIcon { Width = 11, Height = 13, Data = Geometry.Parse("M1,0 L12,7 L1,14 Z") }
-            };
-            AutomationProperties.SetName(play, "Start timer for " + booking + " " + description);
-            ToolTip.SetShowOnDisabled(play, true);
-            play.AddHandler(PointerPressedEvent, (_, args) =>
-            {
-                if (args.ClickCount > 1)
-                    args.Handled = true;
-            }, RoutingStrategies.Tunnel);
-            play.DoubleTapped += (_, args) => args.Handled = true;
-            play.Click += async (_, _) => await RunAsync(() => StartFromEntryAsync(hour));
-            rowTimers.Add((play, hour));
-            return play;
-        }
-
         private static DateTime? OverviewTime(HourEntry hour, string value)
         {
             DateTime timestamp;
@@ -1220,7 +1185,8 @@ namespace SimplicateTracker
             bool unassigned = state.ActiveTimer?.HasBooking == false;
             bool hasSelectableOptions = options.Items.Count > (savedBookingOption == null ? 0 : 1);
             settings.IsEnabled = !busy;
-            foldTimer.IsEnabled = !busy;
+            simpleFold.IsEnabled = foldTimer.IsEnabled = !busy;
+            enterSimple.IsEnabled = !busy;
             overviewTabs.IsEnabled = !busy;
             weekControls.IsEnabled = !busy;
             showWeekend.IsEnabled = !busy;
@@ -1236,6 +1202,11 @@ namespace SimplicateTracker
             options.IsEnabled = !busy && connected && hasSelectableOptions && project != null && optionsProjectId == project.Id;
             note.IsEnabled = !busy && (running || connected);
             RefreshDescriptionPicker();
+            if (timerActions.IsVisible != running)
+            {
+                timerActions.IsVisible = running;
+                ArrangeActivity();
+            }
             editStart.IsVisible = running;
             editStart.IsEnabled = !busy && (unassigned || canStop);
             discardTimer.IsVisible = unassigned;
@@ -1252,6 +1223,7 @@ namespace SimplicateTracker
             else
                 ToolTip.SetTip(startStop, null);
             ToolTip.SetTip(compactStartStop, ToolTip.GetTip(startStop));
+            ToolTip.SetTip(simpleStartStop, ToolTip.GetTip(startStop) ?? activity.Text);
             startStop.Content = running ? stopLabel : "Start";
             trayStop.Header = stopLabel;
             startStop.IsEnabled = !busy && (running ? unassigned || canStop : connected);
@@ -1274,6 +1246,7 @@ namespace SimplicateTracker
             discard.IsVisible = pending != null;
             discard.IsEnabled = !busy && pending != null;
             roundDay.IsEnabled = !busy && connected;
+            RefreshSidebar();
             UpdateInstallerAvailability();
         }
 
@@ -1319,7 +1292,7 @@ namespace SimplicateTracker
         {
             if (state.Settings == null)
                 return "Connect Simplicate to start";
-            if (!state.TimerCollapsed)
+            if (!state.TimerCollapsed && !simpleView.IsVisible)
                 return "Ready";
 
             string project = searchingProjects || committedProjectId == null ? null : projects.Text;
@@ -1363,9 +1336,10 @@ namespace SimplicateTracker
 
         private void SetStatus(string message, bool error = false)
         {
-            status.Text = message;
-            ThemePalette.SetText(status, error ? "Danger" : "Muted");
+            Accessibility.SetStatus(status, message, error);
             ToolTip.SetTip(status, message);
+            if (simpleView.IsVisible)
+                ShowSimpleStatus(message, error);
         }
 
         internal void RestoreWindow()

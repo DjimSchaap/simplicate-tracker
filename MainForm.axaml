@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="SimplicateTracker.MainForm"
         Title="Simplicate Time Tracker" Icon="/Tracker.ico"
-        Width="940" Height="732" MinWidth="736" MinHeight="620"
+        Width="940" Height="732" MinWidth="520" MinHeight="560"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource TrackerCanvas}">
   <Window.Styles>
     <Style Selector="Border.section">
@@ -18,9 +18,33 @@
     </Style>
     <Style Selector="ListBox.entries ListBoxItem">
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="Padding" Value="10,5" />
       <Setter Property="Margin" Value="0" />
-      <Setter Property="MinHeight" Value="37" />
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="Grid.compact ListBox.entries ListBoxItem.booking">
+      <Setter Property="Padding" Value="8,7" />
+      <Setter Property="Margin" Value="0,0,0,5" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TrackerBorder}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="ListBox.entries ListBoxItem.booking:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TrackerCanvas}" />
+    </Style>
+    <Style Selector="ListBox.entries ListBoxItem.booking:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TrackerTint}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TrackerAccent}" />
+    </Style>
+    <Style Selector="ListBox.entries ListBoxItem.booking:selected TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource TrackerHeading}" />
+    </Style>
+    <Style Selector="TextBlock.secondary">
+      <Setter Property="Foreground" Value="{DynamicResource TrackerMuted}" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="TextBlock.attention">
+      <Setter Property="Foreground" Value="{DynamicResource TrackerDanger}" />
     </Style>
     <Style Selector="Button.startFromEntry">
       <Setter Property="Width" Value="30" />
@@ -89,257 +113,426 @@
       <Setter Property="Background" Value="{DynamicResource TrackerCanvas}" />
       <Setter Property="Foreground" Value="{DynamicResource TrackerMuted}" />
     </Style>
-    <Style Selector="Border.weekEntry">
+    <Style Selector="Button.weekEntry">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Foreground" Value="{DynamicResource TrackerText}" />
       <Setter Property="BorderBrush" Value="{DynamicResource TrackerBorder}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="5" />
       <Setter Property="Margin" Value="2,0,2,5" />
+      <Setter Property="Padding" Value="7,6" />
+    </Style>
+    <Style Selector="Button.weekEntry.live">
+      <Setter Property="BorderBrush" Value="#4CA830" />
+      <Setter Property="Background" Value="{DynamicResource TrackerTint}" />
+    </Style>
+    <Style Selector="Button.weekEntry:focus-visible /template/ ContentPresenter, Button.weekDay:focus-visible /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource TrackerAccent}" />
+      <Setter Property="Background" Value="{DynamicResource TrackerTint}" />
+    </Style>
+    <Style Selector="TabStripItem:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource TrackerAccent}" />
+    </Style>
+    <Style Selector="Grid.compact Button.timerAction">
+      <Setter Property="Padding" Value="8,5" />
+    </Style>
+    <Style Selector="Grid.sidebar Button.timerAction">
+      <Setter Property="Padding" Value="10,6" />
+    </Style>
+    <Style Selector="Button.favourite:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource TrackerCanvas}" />
+      <Setter Property="Foreground" Value="{DynamicResource TrackerMuted}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource TrackerBorder}" />
+    </Style>
+    <Style Selector="Grid.narrow Button.timerAction">
+      <Setter Property="Padding" Value="7,5" />
+    </Style>
+    <Style Selector="Grid.narrow TabStripItem">
+      <Setter Property="Padding" Value="7,6" />
+    </Style>
+    <Style Selector="Grid.narrow Button.weekEntry">
+      <Setter Property="Padding" Value="6,4" />
+    </Style>
+    <Style Selector="Grid.narrow Button.weekDay">
+      <Setter Property="Padding" Value="1,3" />
+    </Style>
+    <Style Selector="Button.weekEntry TextBlock.weekProject">
+      <Setter Property="MaxLines" Value="2" />
+    </Style>
+    <Style Selector="Grid.narrow Button.weekEntry TextBlock.weekProject">
+      <Setter Property="MaxLines" Value="1" />
+    </Style>
+    <Style Selector="Grid.narrow Button.dayAction">
+      <Setter Property="FontSize" Value="13" />
       <Setter Property="Padding" Value="6,5" />
     </Style>
-    <Style Selector="Border.weekEntry.live">
-      <Setter Property="BorderBrush" Value="#4CA830" />
+    <Style Selector="Grid.compact TabStripItem">
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="Padding" Value="10,6" />
+    </Style>
+    <Style Selector="Button.dayAction">
+      <Setter Property="Margin" Value="0,4,7,0" />
+    </Style>
+    <Style Selector="Grid.compact Button.dayAction">
+      <Setter Property="Padding" Value="7,5" />
+    </Style>
+    <Style Selector="Grid.narrow Grid#titleBar Button">
+      <Setter Property="Padding" Value="8,7" />
+    </Style>
+    <Style Selector="Button#enterSimple:focus-visible /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource TrackerAccent}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Background" Value="{DynamicResource TrackerTint}" />
+    </Style>
+    <Style Selector="Border.timerFocus">
+      <Setter Property="Padding" Value="2" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.timerFocus:focus-within">
+      <Setter Property="BorderBrush" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Border.timerFocus Button /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="#9BCBFA" />
+    </Style>
+    <Style Selector="Button#simpleStartStop:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#005EB3" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button#simpleStartStop:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="#00498D" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button#simpleStartStop:disabled /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="#E2F1FF" />
+      <Setter Property="Background" Value="#354874" />
+      <Setter Property="BorderBrush" Value="#8097C8" />
     </Style>
   </Window.Styles>
-  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="22,16,22,10">
-    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,14">
-      <TextBlock Text="Simplicate Time Tracker" FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource TrackerHeading}" VerticalAlignment="Center" />
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-        <Button x:Name="favourites">
-          <StackPanel Orientation="Horizontal" Spacing="7">
-            <PathIcon Width="15" Height="15" VerticalAlignment="Center" Foreground="{DynamicResource TrackerAccent}"
-                      Data="M12,1 L15.4,8 23,9.1 17.5,14.4 18.8,22 12,18.4 5.2,22 6.5,14.4 1,9.1 8.6,8 Z" />
-            <TextBlock Text="Favourites" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="settings" Content="Settings" />
-      </StackPanel>
-    </Grid>
-    <Border Grid.Row="1" Classes="section" Margin="0,0,0,16">
-      <Grid RowDefinitions="Auto,Auto">
-        <Border x:Name="timerHeader" Background="{DynamicResource TrackerClock}" Padding="18,12">
-          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto">
-            <Ellipse x:Name="runningIndicator" Width="11" Height="11" Fill="#4CA830" Margin="0,0,10,0"
-                     VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" x:Name="elapsed" Text="00:00:00" FontSize="34" FontWeight="SemiBold"
-                       FontFamily="Consolas, Menlo, monospace" Foreground="White" VerticalAlignment="Center" />
-            <TextBlock x:Name="activity" Grid.Column="2" Foreground="#E2F1FF" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #activity.Text}"
-                       VerticalAlignment="Center" TextAlignment="Right" Margin="16,0,0,0" />
-            <Button x:Name="editStart" Grid.Column="3" Content="Edit start" Margin="14,0,0,0" VerticalAlignment="Center"
-                    AutomationProperties.Name="Edit timer start" />
-            <Button x:Name="interrupt" Grid.Column="5" Content="Interrupt" Margin="8,0,0,0" VerticalAlignment="Center"
-                    ToolTip.Tip="Save this segment and start an interruption. Finish it to resume this booking." />
-            <Button x:Name="discardTimer" Grid.Column="4" Content="Discard timer" Margin="8,0,0,0"
-                    Foreground="{DynamicResource TrackerDanger}" VerticalAlignment="Center" />
-            <Button x:Name="compactStartStop" Grid.Column="6" Classes="accent" FontWeight="SemiBold"
-                    Content="{Binding #startStop.Content}" IsEnabled="{Binding #startStop.IsEnabled}"
-                    Height="36" MinWidth="84" Margin="8,0,0,0" VerticalAlignment="Center" />
-            <Button x:Name="foldTimer" Grid.Column="7" Width="34" Height="34" Padding="0"
-                    Margin="8,0,0,0" VerticalAlignment="Center">
-              <PathIcon x:Name="foldChevron" Width="14" Height="8" Data="M0,6.6 L7,0 14,6.6 12.6,8 7,2.7 1.4,8 Z" />
-            </Button>
-          </Grid>
-        </Border>
-        <Grid x:Name="timerDetails" Grid.Row="1" Margin="18,13,18,17" RowDefinitions="Auto,Auto">
-          <Grid ColumnDefinitions="*,14,*">
-            <StackPanel Spacing="5">
-              <TextBlock Classes="caption" Text="Project" />
-              <Grid x:Name="projectEditor">
-                <TextBox x:Name="projects" Watermark="Search projects" Padding="10,5,36,5" Height="36"
-                         AutomationProperties.Name="Search projects" />
-                <Button x:Name="showProjects" Width="34" Height="34" Margin="1" Padding="0" Focusable="False"
-                        HorizontalAlignment="Right" Background="Transparent" BorderThickness="0"
-                        AutomationProperties.Name="Browse projects">
-                  <PathIcon Width="12" Height="6" Data="M0,0.65 L0.65,0 L6,5.35 L11.35,0 L12,0.65 L6,6.65 Z" />
-                </Button>
-                <Popup x:Name="projectPopup" Placement="BottomEdgeAlignedLeft" PlacementTarget="{Binding #projectEditor}"
-                       Width="{Binding #projectEditor.Bounds.Width}" OverlayInputPassThroughElement="{Binding #projectEditor}"
-                       IsLightDismissEnabled="True" OverlayDismissEventPassThrough="True" VerticalOffset="2">
-                  <Border Background="{DynamicResource TrackerSurface}" BorderBrush="{DynamicResource TrackerBorder}" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
-                    <ListBox x:Name="projectResults" Classes="results" AutoScrollToSelectedItem="True"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" Padding="0" Background="{DynamicResource TrackerSurface}"
-                             AutomationProperties.Name="Matching projects" />
-                  </Border>
-                </Popup>
-              </Grid>
+  <Panel>
+    <Grid x:Name="shell" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,*,Auto" MaxWidth="1760">
+      <Grid Grid.ColumnSpan="2" x:Name="titleBar" ColumnDefinitions="*,Auto">
+        <TextBlock x:Name="appHeading" Text="Simplicate Time Tracker" FontSize="22" FontWeight="SemiBold"
+                   Foreground="{DynamicResource TrackerHeading}" VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Button x:Name="enterSimple" Content="Simple mode" FocusAdorner="{x:Null}" BorderThickness="2" AutomationProperties.Name="Simple mode"
+                  AutomationProperties.HelpText="Show the timer and booking fields. Press Escape to return to Normal mode." />
+          <Button x:Name="favourites" AutomationProperties.Name="Favourites">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <PathIcon Width="15" Height="15" VerticalAlignment="Center" Foreground="{DynamicResource TrackerAccent}"
+                        Data="M12,1 L15.4,8 23,9.1 17.5,14.4 18.8,22 12,18.4 5.2,22 6.5,14.4 1,9.1 8.6,8 Z" />
+              <TextBlock Text="Favourites" VerticalAlignment="Center" />
             </StackPanel>
-            <StackPanel Grid.Column="2" Spacing="5">
-              <TextBlock Classes="caption" Text="Service and hour type" />
-              <ComboBox x:Name="options" HorizontalAlignment="Stretch" Height="36" MaxDropDownHeight="320"
-                        PlaceholderText="Select an hour type" AutomationProperties.Name="Service and hour type" />
-            </StackPanel>
-          </Grid>
-          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,12,0,0">
-            <StackPanel Spacing="5">
-              <TextBlock Classes="caption" Text="Description" />
-              <Grid x:Name="descriptionEditor">
-                <TextBox x:Name="note" Height="36" MaxLength="1000" Padding="10,5,36,5" AutomationProperties.Name="Description" />
-                <Button x:Name="showDescriptions" Width="34" Height="34" Margin="1" Padding="0" Focusable="False"
-                        HorizontalAlignment="Right" Background="Transparent" BorderThickness="0" IsVisible="False"
-                        AutomationProperties.Name="Recent descriptions" ToolTip.Tip="Recent descriptions">
-                  <PathIcon Width="12" Height="6" Data="M0,0.65 L0.65,0 L6,5.35 L11.35,0 L12,0.65 L6,6.65 Z" />
-                </Button>
-                <Popup x:Name="descriptionPopup" Placement="BottomEdgeAlignedLeft" PlacementTarget="{Binding #descriptionEditor}"
-                       Width="{Binding #descriptionEditor.Bounds.Width}" OverlayInputPassThroughElement="{Binding #descriptionEditor}"
-                       IsLightDismissEnabled="True" OverlayDismissEventPassThrough="True" VerticalOffset="2">
-                  <Border Background="{DynamicResource TrackerSurface}" BorderBrush="{DynamicResource TrackerBorder}" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
-                    <ListBox x:Name="descriptionResults" Classes="results" Focusable="False" Padding="0" Background="{DynamicResource TrackerSurface}"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Recent project descriptions">
-                      <ListBox.Styles>
-                        <Style Selector="ListBoxItem">
-                          <Setter Property="Focusable" Value="False" />
-                          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        </Style>
-                      </ListBox.Styles>
-                      <ListBox.ItemTemplate>
-                        <DataTemplate>
-                          <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTip.Tip="{Binding}" />
-                        </DataTemplate>
-                      </ListBox.ItemTemplate>
-                    </ListBox>
-                  </Border>
-                </Popup>
-              </Grid>
-            </StackPanel>
-            <Button Grid.Column="1" x:Name="startStop" Classes="accent" Content="Start" FontWeight="SemiBold"
-                    MinWidth="156" Height="36" VerticalAlignment="Bottom" Margin="14,0,0,0" />
-          </Grid>
-        </Grid>
+          </Button>
+          <Button x:Name="settings" Content="Settings" />
+        </StackPanel>
       </Grid>
-    </Border>
-    <Grid Grid.Row="2" RowDefinitions="Auto,*">
-      <Border Grid.Row="1" Classes="section" CornerRadius="0,10,10,10" />
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,-1">
-          <TabStrip x:Name="overviewTabs" SelectedIndex="0" AutomationProperties.Name="Time overview"
-                    HorizontalAlignment="Left" VerticalAlignment="Bottom">
-            <TabStrip.ItemsPanel>
-              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
-            </TabStrip.ItemsPanel>
-            <TabStripItem x:Name="dailyTab">Daily overview</TabStripItem>
-            <TabStripItem x:Name="weeklyTab">Weekly overview</TabStripItem>
-          </TabStrip>
-          <CalendarDatePicker x:Name="workDate" Grid.Column="1" Width="184" SelectedDateFormat="Custom"
-                              IsVisible="{Binding #dailyTab.IsSelected}" Margin="0,0,0,8"
-                              CustomDateFormatString="ddd, d MMM yyyy" AutomationProperties.Name="Overview date" />
-          <StackPanel Grid.Column="1" x:Name="weekControls" Orientation="Horizontal" Spacing="5" Margin="0,0,0,8" VerticalAlignment="Center"
-                      IsVisible="{Binding #weeklyTab.IsSelected}">
-            <Button x:Name="previousWeek" Width="30" Height="34" Padding="0" AutomationProperties.Name="Previous week" ToolTip.Tip="Previous week">
-              <PathIcon Width="7" Height="12" Data="M6,0 L7,1 2,6 7,11 6,12 0,6 Z" />
-            </Button>
-            <ComboBox x:Name="weekNumber" Width="99" Height="34" MaxDropDownHeight="300" AutomationProperties.Name="Week number" />
-            <ComboBox x:Name="weekYear" Width="82" Height="34" MaxDropDownHeight="300" AutomationProperties.Name="Week year" />
-            <Button x:Name="nextWeek" Width="30" Height="34" Padding="0" AutomationProperties.Name="Next week" ToolTip.Tip="Next week">
-              <PathIcon Width="7" Height="12" Data="M1,0 L7,6 1,12 0,11 5,6 0,1 Z" />
-            </Button>
-            <Button x:Name="thisWeek" Padding="7,6" Height="34" Content="This week" />
-          </StackPanel>
-          <Button x:Name="refresh" Grid.Column="2" Content="Refresh" Padding="10,6" Height="34" Margin="8,0,0,8" />
-          <Button x:Name="addEntry" Grid.Column="3" Content="+ Add entry" Margin="8,0,0,8" IsVisible="{Binding #dailyTab.IsSelected}" />
-      </Grid>
-      <Grid Grid.Row="1" RowDefinitions="Auto,Auto,*,Auto" Margin="18,12,18,14">
-        <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" Margin="0,0,0,12"
-              IsVisible="{Binding #dailyTab.IsSelected}">
-          <TextBlock x:Name="total" VerticalAlignment="Center" Foreground="{DynamicResource TrackerMuted}"
-                     TextTrimming="CharacterEllipsis" />
-          <Button Grid.Column="1" x:Name="pendingDates" Padding="6,1" MinHeight="20" FontSize="12"
-                  Foreground="{DynamicResource TrackerAccent}" ToolTip.Tip="Open the next day with pending entries" />
-          <TextBlock Grid.Column="2" x:Name="progressLabel" VerticalAlignment="Center" Margin="12,0,0,0"
-                     FontWeight="SemiBold" Foreground="{DynamicResource TrackerHeading}" />
-          <ProgressBar x:Name="dayProgress" Grid.Row="1" Grid.ColumnSpan="3" Height="6" Margin="0,7,0,0"
-                       Background="{DynamicResource TrackerTint}" Foreground="{DynamicResource TrackerAccent}"
-                       AutomationProperties.Name="Saved time against daily target" />
-        </Grid>
-        <Border Grid.Row="1" Background="{DynamicResource TrackerTint}" Padding="10,8" CornerRadius="4"
-                IsVisible="{Binding #dailyTab.IsSelected}">
-          <Grid ColumnDefinitions="50,54,54,72,3*,2.5*,3.5*,86">
-            <TextBlock Classes="caption" Text="Timer" HorizontalAlignment="Center" Margin="0,0,8,0" />
-            <TextBlock Grid.Column="1" Classes="caption" Text="Start" />
-            <TextBlock Grid.Column="2" Classes="caption" Text="End" />
-            <TextBlock Grid.Column="3" Classes="caption" Text="Duration" />
-            <TextBlock Grid.Column="4" Classes="caption" Text="Project" />
-            <TextBlock Grid.Column="5" Classes="caption" Text="Hour type" />
-            <TextBlock Grid.Column="6" Classes="caption" Text="Description" />
-            <TextBlock Grid.Column="7" Classes="caption" Text="Status" />
-          </Grid>
-        </Border>
-        <Grid Grid.Row="2" IsVisible="{Binding #dailyTab.IsSelected}">
-          <ListBox x:Name="entries" Classes="entries" Padding="0" Background="Transparent"
-                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Daily time entries" />
-          <TextBlock x:Name="empty" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource TrackerMuted}" />
-        </Grid>
-        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,12,0,0" IsVisible="{Binding #dailyTab.IsSelected}">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button x:Name="edit" Content="Edit entry" />
-            <Button x:Name="deleteEntry" Content="Delete entry" Foreground="{DynamicResource TrackerDanger}" ToolTip.ShowOnDisabled="True" />
-            <Button x:Name="syncButton" Content="Sync entry" />
-            <Button x:Name="discard" Content="Discard local entry" Foreground="{DynamicResource TrackerDanger}" />
-          </StackPanel>
-          <Button x:Name="roundDay" Grid.Column="1" Content="Round day to 5 min" />
-        </Grid>
-        <Grid Grid.RowSpan="4" RowDefinitions="Auto,Auto,Auto,*" ColumnDefinitions="*,Auto,Auto"
-              IsVisible="{Binding #weeklyTab.IsSelected}">
-          <TextBlock x:Name="weekTotal" Foreground="{DynamicResource TrackerMuted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-          <TextBlock x:Name="weekProgressLabel" Grid.Column="1" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"
-                     Foreground="{DynamicResource TrackerHeading}" />
-          <ToggleSwitch x:Name="showWeekend" Grid.Column="2" IsChecked="True" Margin="18,0,0,0"
-                        OnContent="Weekend" OffContent="Weekend" AutomationProperties.Name="Show weekend"
-                        ToolTip.Tip="Show Saturday and Sunday" />
-          <ProgressBar x:Name="weekProgress" Grid.Row="1" Grid.ColumnSpan="3" Height="6" Margin="0,7,0,12"
-                       Background="{DynamicResource TrackerTint}" Foreground="{DynamicResource TrackerAccent}"
-                       AutomationProperties.Name="Saved time against weekly target" />
-          <ItemsControl x:Name="weekHeaders" Grid.Row="2" Grid.ColumnSpan="3" Margin="-2,0,-2,6">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate>
-                <Button Classes="weekDay" Classes.today="{Binding IsToday}" Click="OpenWeekDay"
-                        Tag="{Binding Date}" IsEnabled="{Binding CanOpen}" ToolTip.Tip="{Binding Hint}"
-                        AutomationProperties.Name="{Binding Hint}">
-                  <StackPanel Spacing="1">
-                    <TextBlock Text="{Binding Heading}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                    <TextBlock Text="{Binding Total}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+      <ScrollViewer Grid.Row="1" Grid.Column="1" x:Name="timerPane" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="16">
+          <Border Classes="section">
+            <Grid RowDefinitions="Auto,Auto">
+              <Border x:Name="timerHeader" Background="{DynamicResource TrackerClock}" Padding="18,12">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto,Auto">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="runningIndicator" Width="10" Height="10" Fill="#73CE48" Margin="0,0,9,0"
+                             VerticalAlignment="Center" />
+                    <TextBlock x:Name="elapsed" Text="00:00:00" FontSize="34" FontWeight="SemiBold"
+                               FontFamily="Consolas, Menlo, monospace" Foreground="White" VerticalAlignment="Center" />
                   </StackPanel>
-                </Button>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <ScrollViewer Grid.Row="3" Grid.ColumnSpan="3" x:Name="weekScroll" Margin="-2,0" HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl x:Name="weekColumns">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <ItemsControl ItemsSource="{Binding Entries}" VerticalAlignment="Top">
+                  <TextBlock x:Name="activity" Grid.Column="1" Foreground="#E2F1FF" TextTrimming="CharacterEllipsis"
+                             VerticalAlignment="Center" ToolTip.Tip="{Binding #activity.Text}" />
+                  <StackPanel x:Name="timerActions" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button x:Name="editStart" Classes="timerAction" Content="Edit start" AutomationProperties.Name="Edit timer start" />
+                    <Button x:Name="interrupt" Classes="timerAction" Content="Interrupt"
+                            ToolTip.Tip="Save this segment and start an interruption. Finish it to resume this booking." />
+                    <Button x:Name="discardTimer" Classes="timerAction" Content="Discard timer" Foreground="{DynamicResource TrackerDanger}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="6,0,0,0">
+                    <Button x:Name="compactStartStop" Classes="accent timerAction" FontWeight="SemiBold"
+                            Content="{Binding #startStop.Content}" IsEnabled="{Binding #startStop.IsEnabled}" MinWidth="76" />
+                    <Button x:Name="foldTimer" Width="34" Height="34" Padding="0" VerticalAlignment="Center">
+                      <PathIcon x:Name="foldChevron" Width="14" Height="8" Data="M0,6.6 L7,0 14,6.6 12.6,8 7,2.7 1.4,8 Z" />
+                    </Button>
+                  </StackPanel>
+                </Grid>
+              </Border>
+              <Border x:Name="simpleView" IsVisible="False" Background="{DynamicResource TrackerClock}"
+                      Padding="14,9,10,11" CornerRadius="9,9,0,0">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <Ellipse Width="10" Height="10" Fill="#73CE48" Margin="0,0,9,0"
+                             IsVisible="{Binding #runningIndicator.IsVisible}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="simpleClock" Text="{Binding #elapsed.Text}" FontSize="27" FontWeight="SemiBold"
+                               FontFamily="Consolas, Menlo, monospace" Foreground="White" VerticalAlignment="Center"
+                               AutomationProperties.LiveSetting="Off" AutomationProperties.HelpText="Elapsed time in hours, minutes and seconds" />
+                  </StackPanel>
+                  <Border Grid.Column="1" Classes="timerFocus">
+                    <Button x:Name="simpleStartStop" Classes="accent" FontWeight="SemiBold" FocusAdorner="{x:Null}"
+                            Content="{Binding #startStop.Content}" IsEnabled="{Binding #startStop.IsEnabled}"
+                            MinWidth="90" MinHeight="36" Padding="10,6" />
+                  </Border>
+                  <Border Grid.Column="2" Classes="timerFocus">
+                    <Button x:Name="leaveSimple" Content="Normal mode" Padding="10,6" FocusAdorner="{x:Null}"
+                            MinHeight="36" AutomationProperties.Name="Normal mode"
+                            AutomationProperties.HelpText="Show the overviews and settings. Press Escape to return."
+                            ToolTip.Tip="Return to Normal mode (Esc)" />
+                  </Border>
+                  <Border Grid.Column="3" Classes="timerFocus">
+                    <Button x:Name="simpleFold" Width="36" Height="36" Padding="0" FocusAdorner="{x:Null}">
+                      <PathIcon x:Name="simpleChevron" Width="14" Height="8" Data="{Binding #foldChevron.Data}" />
+                    </Button>
+                  </Border>
+                  <TextBlock x:Name="simpleSummary" Grid.Row="1" Grid.ColumnSpan="4" Margin="0,3,4,0" TextWrapping="Wrap"
+                             HorizontalAlignment="Left" Foreground="#E2F1FF" TextTrimming="CharacterEllipsis"
+                             AutomationProperties.LiveSetting="Polite" ToolTip.Tip="{Binding #simpleSummary.Text}" />
+                </Grid>
+              </Border>
+              <Grid x:Name="timerDetails" Grid.Row="1" RowDefinitions="Auto,Auto,Auto">
+                <StackPanel x:Name="projectField" Spacing="4">
+                  <TextBlock Classes="caption" Text="Project" />
+                  <Grid x:Name="projectEditor">
+                    <TextBox x:Name="projects" Watermark="Search projects" Padding="10,5,36,5" Height="36"
+                             AutomationProperties.Name="Search projects" />
+                    <Button x:Name="showProjects" Width="34" Height="34" Margin="1" Padding="0" Focusable="False"
+                            HorizontalAlignment="Right" Background="Transparent" BorderThickness="0"
+                            AutomationProperties.Name="Browse projects">
+                      <PathIcon Width="12" Height="6" Data="M0,0.65 L0.65,0 L6,5.35 L11.35,0 L12,0.65 L6,6.65 Z" />
+                    </Button>
+                    <Popup x:Name="projectPopup" Placement="BottomEdgeAlignedLeft" PlacementTarget="{Binding #projectEditor}"
+                           Width="{Binding #projectEditor.Bounds.Width}" OverlayInputPassThroughElement="{Binding #projectEditor}"
+                           IsLightDismissEnabled="True" OverlayDismissEventPassThrough="True" VerticalOffset="2">
+                      <Border Background="{DynamicResource TrackerSurface}" BorderBrush="{DynamicResource TrackerBorder}" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
+                        <ListBox x:Name="projectResults" Classes="results" AutoScrollToSelectedItem="True"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" Padding="0" Background="{DynamicResource TrackerSurface}"
+                                 AutomationProperties.Name="Matching projects" />
+                      </Border>
+                    </Popup>
+                  </Grid>
+                </StackPanel>
+                <StackPanel x:Name="optionField" Spacing="4">
+                  <TextBlock Classes="caption" Text="Service and hour type" />
+                  <ComboBox x:Name="options" HorizontalAlignment="Stretch" Height="36" MaxDropDownHeight="320"
+                            PlaceholderText="Select an hour type" AutomationProperties.Name="Service and hour type"
+                            ToolTip.Tip="{Binding #options.SelectedItem}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate>
+                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
+                <Grid x:Name="bookingEnd" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+                  <StackPanel x:Name="descriptionField" Spacing="4">
+                    <TextBlock Classes="caption" Text="Description" />
+                    <Grid x:Name="descriptionEditor">
+                      <TextBox x:Name="note" Height="36" MaxLength="1000" Padding="10,5,36,5" AutomationProperties.Name="Description" />
+                      <Button x:Name="showDescriptions" Width="34" Height="34" Margin="1" Padding="0" Focusable="False"
+                              HorizontalAlignment="Right" Background="Transparent" BorderThickness="0" IsVisible="False"
+                              AutomationProperties.Name="Recent descriptions" ToolTip.Tip="Recent descriptions">
+                        <PathIcon Width="12" Height="6" Data="M0,0.65 L0.65,0 L6,5.35 L11.35,0 L12,0.65 L6,6.65 Z" />
+                      </Button>
+                      <Popup x:Name="descriptionPopup" Placement="BottomEdgeAlignedLeft" PlacementTarget="{Binding #descriptionEditor}"
+                             Width="{Binding #descriptionEditor.Bounds.Width}" OverlayInputPassThroughElement="{Binding #descriptionEditor}"
+                             IsLightDismissEnabled="True" OverlayDismissEventPassThrough="True" VerticalOffset="2">
+                        <Border Background="{DynamicResource TrackerSurface}" BorderBrush="{DynamicResource TrackerBorder}" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
+                          <ListBox x:Name="descriptionResults" Classes="results" Focusable="False" Padding="0" Background="{DynamicResource TrackerSurface}"
+                                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Recent project descriptions">
+                            <ListBox.Styles>
+                              <Style Selector="ListBoxItem">
+                                <Setter Property="Focusable" Value="False" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                              </Style>
+                            </ListBox.Styles>
+                            <ListBox.ItemTemplate>
+                              <DataTemplate>
+                                <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTip.Tip="{Binding}" />
+                              </DataTemplate>
+                            </ListBox.ItemTemplate>
+                          </ListBox>
+                        </Border>
+                      </Popup>
+                    </Grid>
+                  </StackPanel>
+                  <Button x:Name="startStop" Classes="accent" Content="Start" FontWeight="SemiBold"
+                          MinWidth="132" Height="36" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" />
+                </Grid>
+              </Grid>
+            </Grid>
+          </Border>
+          <Border x:Name="favouriteSidebar" Classes="section" IsVisible="False" Padding="16">
+            <StackPanel Spacing="12">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon Width="16" Height="16" VerticalAlignment="Center" Foreground="{DynamicResource TrackerAccent}"
+                          Data="M12,1 L15.4,8 23,9.1 17.5,14.4 18.8,22 12,18.4 5.2,22 6.5,14.4 1,9.1 8.6,8 Z" />
+                <TextBlock Text="Favourites" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TrackerHeading}" />
+              </StackPanel>
+              <StackPanel x:Name="sidebarBookings" Spacing="8" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+      <Grid x:Name="overview" Grid.Row="2" Grid.Column="1" RowDefinitions="Auto,*">
+        <Border Grid.Row="1" Classes="section" CornerRadius="0,10,10,10" />
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,0,-1">
+            <TabStrip x:Name="overviewTabs" SelectedIndex="0" AutomationProperties.Name="Time overview"
+                      HorizontalAlignment="Left" VerticalAlignment="Bottom">
+              <TabStrip.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+              </TabStrip.ItemsPanel>
+              <TabStripItem x:Name="dailyTab" AutomationProperties.Name="Daily overview">Daily overview</TabStripItem>
+              <TabStripItem x:Name="weeklyTab" AutomationProperties.Name="Weekly overview">Weekly overview</TabStripItem>
+            </TabStrip>
+            <CalendarDatePicker x:Name="workDate" Grid.Column="1" Width="184" SelectedDateFormat="Custom"
+                                IsVisible="{Binding #dailyTab.IsSelected}" Margin="0,0,0,8"
+                                CustomDateFormatString="ddd, d MMM yyyy" AutomationProperties.Name="Overview date" />
+            <StackPanel Grid.Column="1" x:Name="weekControls" Orientation="Horizontal" Spacing="5" Margin="0,0,0,8" VerticalAlignment="Center"
+                        IsVisible="{Binding #weeklyTab.IsSelected}">
+              <Button x:Name="previousWeek" Width="30" Height="34" Padding="0" AutomationProperties.Name="Previous week" ToolTip.Tip="Previous week">
+                <PathIcon Width="7" Height="12" Data="M6,0 L7,1 2,6 7,11 6,12 0,6 Z" />
+              </Button>
+              <ComboBox x:Name="weekNumber" Width="102" Height="34" MaxDropDownHeight="300" AutomationProperties.Name="Week number" />
+              <ComboBox x:Name="weekYear" Width="82" Height="34" MaxDropDownHeight="300" AutomationProperties.Name="Week year" />
+              <Button x:Name="nextWeek" Width="30" Height="34" Padding="0" AutomationProperties.Name="Next week" ToolTip.Tip="Next week">
+                <PathIcon Width="7" Height="12" Data="M1,0 L7,6 1,12 0,11 5,6 0,1 Z" />
+              </Button>
+              <Button x:Name="thisWeek" Padding="7,6" Height="34" Content="This week" />
+            </StackPanel>
+            <Button x:Name="refresh" Grid.Column="2" AutomationProperties.Name="Refresh" ToolTip.Tip="Refresh"
+                    Padding="9,6" Height="34" Margin="8,0,0,8">
+              <Grid>
+                <TextBlock x:Name="refreshLabel" Text="Refresh" />
+                <PathIcon x:Name="refreshIcon" Foreground="{DynamicResource TrackerHeading}" Width="16" Height="16" IsVisible="False"
+                          Data="M16,2 V8 H10 L12.5,5.5 A5.6,5.6 0 1 0 13.4,11 H15.8 A8,8 0 1 1 14.1,3.9 Z" />
+              </Grid>
+            </Button>
+            <Button x:Name="addEntry" Grid.Column="3" Content="+ Add entry" Margin="8,0,0,8" IsVisible="{Binding #dailyTab.IsSelected}" />
+        </Grid>
+        <Grid x:Name="overviewBody" Grid.Row="1" RowDefinitions="Auto,Auto,*">
+          <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" Margin="0,0,0,12"
+                IsVisible="{Binding #dailyTab.IsSelected}">
+            <TextBlock x:Name="total" ToolTip.Tip="{Binding #total.Text}" VerticalAlignment="Center" Foreground="{DynamicResource TrackerMuted}"
+                       TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="1" x:Name="pendingDates" Padding="6,1" MinHeight="26" FontSize="13"
+                    Foreground="{DynamicResource TrackerAccent}" ToolTip.Tip="Open the next day with pending entries" />
+            <TextBlock Grid.Column="2" x:Name="progressLabel" VerticalAlignment="Center" Margin="12,0,0,0"
+                       FontWeight="SemiBold" Foreground="{DynamicResource TrackerHeading}" />
+            <ProgressBar x:Name="dayProgress" Grid.Row="1" Grid.ColumnSpan="3" Height="6" Margin="0,7,0,0"
+                         Background="{DynamicResource TrackerTint}" Foreground="{DynamicResource TrackerAccent}"
+                         AutomationProperties.Name="Saved time against daily target" />
+          </Grid>
+          <Grid Grid.Row="1" IsVisible="{Binding #dailyTab.IsSelected}">
+            <Border x:Name="columnHeadings" Background="{DynamicResource TrackerTint}" Padding="10,8" CornerRadius="5">
+              <Grid x:Name="entryColumns">
+                <TextBlock Classes="caption" Text="Timer" HorizontalAlignment="Center" Margin="0,0,8,0" />
+                <TextBlock Grid.Column="1" Classes="caption" Text="Start" />
+                <TextBlock Grid.Column="2" Classes="caption" Text="End" />
+                <TextBlock Grid.Column="3" Classes="caption" Text="Duration" />
+                <TextBlock Grid.Column="4" Classes="caption" Text="Project" />
+                <TextBlock Grid.Column="5" Classes="caption" Text="Hour type" />
+                <TextBlock Grid.Column="6" Classes="caption" Text="Description" />
+                <TextBlock Grid.Column="7" Classes="caption" Text="Status" />
+              </Grid>
+            </Border>
+          </Grid>
+          <Grid Grid.Row="2" RowDefinitions="*,Auto" IsVisible="{Binding #dailyTab.IsSelected}"
+                VerticalAlignment="Top">
+            <Grid>
+              <ListBox x:Name="entries" Classes="entries" Padding="0" Background="Transparent"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Daily time entries" />
+              <TextBlock x:Name="empty" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource TrackerMuted}" />
+            </Grid>
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+              <WrapPanel Orientation="Horizontal">
+                <Button x:Name="edit" Classes="dayAction" Content="Edit entry" />
+                <Button x:Name="deleteEntry" Classes="dayAction" Content="Delete entry" Foreground="{DynamicResource TrackerDanger}" ToolTip.ShowOnDisabled="True" />
+                <Button x:Name="syncButton" Classes="dayAction" Content="Sync entry" />
+                <Button x:Name="discard" Classes="dayAction" Content="Discard local entry" Foreground="{DynamicResource TrackerDanger}" />
+              </WrapPanel>
+              <Button x:Name="roundDay" Grid.Column="1" Classes="dayAction" Content="Round day to 5 min" Margin="0,4,0,0" VerticalAlignment="Top" />
+            </Grid>
+          </Grid>
+          <Grid Grid.RowSpan="3" RowDefinitions="Auto,Auto,*" ColumnDefinitions="*,Auto,Auto"
+                IsVisible="{Binding #weeklyTab.IsSelected}">
+            <TextBlock x:Name="weekTotal" Foreground="{DynamicResource TrackerMuted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <TextBlock x:Name="weekProgressLabel" Grid.Column="1" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"
+                       Foreground="{DynamicResource TrackerHeading}" />
+            <ToggleSwitch x:Name="showWeekend" Grid.Column="2" IsChecked="True" Margin="18,0,0,0"
+                          OnContent="Weekend" OffContent="Weekend" AutomationProperties.Name="Show weekend"
+                          ToolTip.Tip="Show Saturday and Sunday" />
+            <ProgressBar x:Name="weekProgress" Grid.Row="1" Grid.ColumnSpan="3" Height="6" Margin="0,7,0,12"
+                         Background="{DynamicResource TrackerTint}" Foreground="{DynamicResource TrackerAccent}"
+                         AutomationProperties.Name="Saved time against weekly target" />
+            <ScrollViewer x:Name="weekViewport" Grid.Row="2" Grid.ColumnSpan="3" Margin="-2,0"
+                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+              <Grid x:Name="weekBoard" RowDefinitions="Auto,*" Width="{Binding #weekViewport.Bounds.Width}">
+                <ItemsControl x:Name="weekHeaders" Margin="0,0,0,5">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Button Classes="weekDay" Classes.today="{Binding IsToday}" Click="OpenWeekDay"
+                              Tag="{Binding Date}" IsEnabled="{Binding CanOpen}" ToolTip.Tip="{Binding Hint}"
+                              AutomationProperties.Name="{Binding Hint}">
+                        <StackPanel Spacing="1">
+                          <TextBlock Text="{Binding Heading}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                          <TextBlock Text="{Binding Total}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ScrollViewer Grid.Row="1" x:Name="weekScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl x:Name="weekColumns">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
-                        <Border Classes="weekEntry" Classes.live="{Binding IsRunning}" ToolTip.Tip="{Binding Detail}">
-                          <StackPanel Spacing="2">
-                            <TextBlock Text="{Binding Time}" FontSize="12" Foreground="{DynamicResource TrackerMuted}" />
-                            <TextBlock Text="{Binding Project}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxLines="2"
-                                       FontSize="13" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding Description}" IsVisible="{Binding HasDescription}"
-                                       FontSize="12" Foreground="{DynamicResource TrackerMuted}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding Duration}" Foreground="{DynamicResource TrackerAccent}"
-                                       FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
-                          </StackPanel>
-                        </Border>
+                        <ItemsControl ItemsSource="{Binding Entries}" VerticalAlignment="Top">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Button Classes="weekEntry" Classes.live="{Binding IsRunning}" ToolTip.Tip="{Binding Detail}"
+                                      AutomationProperties.Name="{Binding Detail}" AutomationProperties.HelpText="Press Enter for details">
+                                <Button.Flyout>
+                                  <Flyout>
+                                    <ScrollViewer MaxHeight="300">
+                                      <SelectableTextBlock Text="{Binding Detail}" MaxWidth="340" TextWrapping="Wrap" Focusable="True" />
+                                    </ScrollViewer>
+                                  </Flyout>
+                                </Button.Flyout>
+                                <StackPanel Spacing="2">
+                                  <TextBlock Text="{Binding Time}" FontSize="13" Foreground="{DynamicResource TrackerMuted}" />
+                                  <TextBlock Classes="weekProject" Text="{Binding Project}" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"
+                                             FontSize="13" FontWeight="SemiBold" />
+                                  <TextBlock Text="{Binding Description}" IsVisible="{Binding HasDescription}"
+                                             FontSize="13" Foreground="{DynamicResource TrackerMuted}" TextTrimming="CharacterEllipsis" />
+                                  <TextBlock Text="{Binding Duration}" Foreground="{DynamicResource TrackerAccent}"
+                                             FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                </StackPanel>
+                              </Button>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
-          <TextBlock x:Name="weekEmpty" Grid.Row="3" Grid.ColumnSpan="3" VerticalAlignment="Center" HorizontalAlignment="Center"
-                     Foreground="{DynamicResource TrackerMuted}" />
+                </ScrollViewer>
+                <TextBlock x:Name="weekEmpty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center"
+                           Foreground="{DynamicResource TrackerMuted}" />
+              </Grid>
+            </ScrollViewer>
+          </Grid>
         </Grid>
       </Grid>
+      <Grid x:Name="footer" Grid.Row="3" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" Margin="0,6,0,0" MinHeight="26">
+        <TextBlock x:Name="status" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap" MaxLines="2"
+                   TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+        <Button x:Name="installUpdate" Grid.Column="1" IsVisible="False" />
+      </Grid>
     </Grid>
-    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="0,8,0,0" MinHeight="32">
-      <TextBlock x:Name="status" VerticalAlignment="Center" FontSize="13" TextWrapping="Wrap" MaxLines="3"
-                 TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
-      <Button x:Name="installUpdate" Grid.Column="1" IsVisible="False" />
-    </Grid>
-  </Grid>
+  </Panel>
 </Window>

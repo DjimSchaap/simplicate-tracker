@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -73,27 +75,16 @@ namespace SimplicateTracker
             startTime.Text = EditDialog.DisplayTime(initial?.StartDate);
             endTime.Text = EditDialog.DisplayTime(initial?.EndDate);
 
-            var times = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
-            var startField = Field("Start time", startTime);
-            var endField = Field("End time", endTime);
-            startField.Margin = new Thickness(0, 0, 12, 0);
-            Grid.SetColumn(endField, 1);
-            times.Children.Add(startField);
-            times.Children.Add(endField);
-
             bool durationOnly = assigning && initial.Minutes > 0 && startTime.Text.Length == 0 && endTime.Text.Length == 0;
             Fields.Children.Add(new TextBlock { Text = day.ToString("dddd, d MMMM yyyy"), FontWeight = FontWeight.SemiBold });
-            Fields.Children.Add(times);
-            Fields.Children.Add(new TextBlock
-            {
-                Text = durationOnly
-                    ? $"Leave both times blank to keep the recorded {initial.Minutes} minutes."
-                    : "24-hour time · End at 00:00 for midnight",
-                FontSize = 13, TextWrapping = TextWrapping.Wrap
-            });
+            if (durationOnly)
+                AddTimeFields(startTime, endTime, $"Leave both times blank to keep the recorded {initial.Minutes} minutes.");
+            else
+                AddTimeFields(startTime, endTime);
             Fields.Children.Add(Field("Project", project));
             Fields.Children.Add(Field("Service and hour type", options));
             Fields.Children.Add(Field("Description", note));
+            note.AddHandler(KeyDownEvent, ShowRecentDescriptions, RoutingStrategies.Tunnel);
             if (projects.Count == 0)
             {
                 SaveButton.IsEnabled = false;
@@ -109,28 +100,29 @@ namespace SimplicateTracker
 
             SaveButton.Click += async (_, _) =>
             {
-                if (project.SelectedItem is not Project selected || selected.ToString() != project.Text ||
-                    options.SelectedItem is not BookingOption option || option.ProjectId != selected.Id)
-                {
-                    SetMessage("Select a project and hour type.", true);
-                    return;
-                }
-
-                var entry = new HourEntry
-                {
-                    WorkDate = day,
-                    ProjectId = selected.Id,
-                    ProjectName = selected.Name,
-                    ServiceId = option.ServiceId,
-                    ServiceName = option.ServiceName,
-                    TypeId = option.TypeId,
-                    TypeName = option.TypeName,
-                    Note = note.Text ?? string.Empty
-                };
+                var entry = new HourEntry { WorkDate = day, Note = note.Text ?? string.Empty };
                 if (durationOnly && string.IsNullOrWhiteSpace(startTime.Text) && string.IsNullOrWhiteSpace(endTime.Text))
                     entry.Minutes = initial.Minutes;
                 else if (!ReadTimes(entry))
                     return;
+
+                if (project.SelectedItem is not Project selected || selected.ToString() != project.Text)
+                {
+                    ShowError(project, "Select a project.");
+                    return;
+                }
+                if (options.SelectedItem is not BookingOption option || option.ProjectId != selected.Id)
+                {
+                    ShowError(options, "Select a service and hour type.");
+                    return;
+                }
+
+                entry.ProjectId = selected.Id;
+                entry.ProjectName = selected.Name;
+                entry.ServiceId = option.ServiceId;
+                entry.ServiceName = option.ServiceName;
+                entry.TypeId = option.TypeId;
+                entry.TypeName = option.TypeName;
 
                 SetBusy(true);
                 SetMessage("Saving time entry…");
@@ -151,10 +143,19 @@ namespace SimplicateTracker
             };
         }
 
+        private void ShowRecentDescriptions(object sender, KeyEventArgs args)
+        {
+            if (args.Key != Key.Down || args.KeyModifiers != KeyModifiers.Alt || note.InnerRightContent is not Button button)
+                return;
+            args.Handled = true;
+            button.Flyout.ShowAt(button);
+        }
+
         private void SetRecentDescriptions(TrackerState state, Project selected)
         {
             var descriptions = state.DescriptionsFor(selected?.Id);
             note.InnerRightContent = null;
+            AutomationProperties.SetHelpText(note, descriptions.Count > 0 ? "Press Alt+Down for recent descriptions." : string.Empty);
             if (descriptions.Count == 0)
                 return;
 
@@ -165,14 +166,18 @@ namespace SimplicateTracker
                 {
                     Header = new TextBlock { Text = description, MaxWidth = 390, MaxLines = 1, TextTrimming = TextTrimming.CharacterEllipsis }
                 };
+                AutomationProperties.SetName(item, description);
                 item.Click += (_, _) =>
                 {
                     note.Text = description;
                     note.CaretIndex = description.Length;
+                    note.Focus();
                 };
                 menu.Items.Add(item);
             }
             var browse = DropdownButton("Recent descriptions");
+            browse.Focusable = true;
+            ToolTip.SetTip(browse, "Recent descriptions (Alt+Down)");
             browse.Flyout = menu;
             note.InnerRightContent = browse;
         }
@@ -192,23 +197,15 @@ namespace SimplicateTracker
 
         private bool ReadTimes(HourEntry entry)
         {
-            if (!EditDialog.TryClock(startTime.Text?.Trim(), false, out var start) ||
-                !EditDialog.TryClock(endTime.Text?.Trim(), true, out var end))
-            {
-                SetMessage("Enter both times in 24-hour format, such as 09:00 and 10:30.", true);
+            if (!ReadTimeRange(startTime, endTime, out var start, out var end))
                 return false;
-            }
-            if (end <= start)
-            {
-                SetMessage("End time must be after start time on this date.", true);
-                return false;
-            }
 
             var first = entry.WorkDate.Add(start);
             var last = entry.WorkDate.Add(end);
-            if (TrackerClock.Amsterdam.IsInvalidTime(first) || TrackerClock.Amsterdam.IsInvalidTime(last))
+            bool invalidStart = TrackerClock.Amsterdam.IsInvalidTime(first);
+            if (invalidStart || TrackerClock.Amsterdam.IsInvalidTime(last))
             {
-                SetMessage("Choose times that exist in Amsterdam on this date.", true);
+                ShowError(invalidStart ? startTime : endTime, "Choose times that exist in Amsterdam on this date.");
                 return false;
             }
             const string format = "yyyy-MM-dd HH:mm:ss";

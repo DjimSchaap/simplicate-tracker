@@ -1,6 +1,8 @@
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -31,9 +33,12 @@ namespace SimplicateTracker
                 actions.Children.Add(cancel);
             }
 
-            var accept = new Button { Content = confirm ? "Yes" : "OK", IsDefault = !confirm, MinWidth = 80, Classes = { "accent" } };
+            var accept = new Button { Content = confirm ? "Yes" : "OK", IsDefault = !confirm, IsCancel = !confirm, MinWidth = 80, Classes = { "accent" } };
             accept.Click += (_, _) => window.Close(true);
             actions.Children.Add(accept);
+            var firstAction = actions.Children[0];
+            AutomationProperties.SetHelpText(firstAction, message);
+            window.Opened += (_, _) => firstAction.Focus(NavigationMethod.Tab);
             window.Content = new StackPanel
             {
                 Margin = new Thickness(22), Spacing = 20,

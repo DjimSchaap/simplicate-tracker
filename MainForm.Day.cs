@@ -63,10 +63,20 @@ namespace SimplicateTracker
                 Content = label, Padding = new Thickness(10, 4), MinHeight = 28, HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left
             };
-            AutomationProperties.SetName(fill, $"Fill gap {from} to {until}");
+            var row = new ListBoxItem { Content = fill, MinHeight = 32 };
+            string action = $"Fill gap {from} to {until}, {duration}";
+            AutomationProperties.SetName(fill, action);
+            AutomationProperties.SetName(row, action);
             fill.DoubleTapped += (_, args) => args.Handled = true;
             fill.Click += async (_, _) => await RunAsync(() => BookEntryAsync(null, gap));
-            entries.Items.Add(new ListBoxItem { Content = fill, Focusable = false, MinHeight = 32 });
+            row.KeyDown += async (_, args) =>
+            {
+                if (!row.IsFocused || args.Key != Avalonia.Input.Key.Enter || args.KeyModifiers != Avalonia.Input.KeyModifiers.None)
+                    return;
+                args.Handled = true;
+                await RunAsync(() => BookEntryAsync(null, gap));
+            };
+            entries.Items.Add(row);
         }
 
         private async Task BookEntryAsync(PendingEntry draft = null, (DateTime Start, DateTime End)? gap = null)

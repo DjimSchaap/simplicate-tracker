@@ -79,6 +79,29 @@ SIMPLICATE TIME TRACKER
    offer a Download DMG button. Once downloaded, quit the tracker, open the DMG,
    drag the app into Applications, choose Replace and reopen the tracker.
 
+Window layouts and keyboard controls
+Choose Simple mode to keep just the timer and booking fields on screen.
+Search for a project, choose the service and hour type, and edit the
+description before or during a timer. The arrow hides or shows the fields
+independently of Normal mode. Use Tab to move between controls.
+Choose Normal mode or press Escape to return to the overviews. Escape
+first dismisses an open list or cancels an unfinished project search.
+Ctrl+Shift+M on Windows or Cmd+Shift+M on macOS switches modes directly.
+
+Resize the window to change layouts. Narrow windows show daily bookings as
+cards. At standard widths the booking fields share one row above the table.
+Wide windows put the timer and Favourites in a sidebar. The timer arrow
+works in every layout. On small screens the weekly view scrolls sideways
+to reach later days, or you can turn off Weekend.
+
+Use Tab and Shift+Tab to move between controls. In the daily list, use
+Up and Down to select a row. Space shows details, Enter edits the entry
+or fills a gap, and Tab reaches the selected entry's play button when
+available. In the weekly view, Tab to a booking and press Enter for details.
+Page Up and Page Down scroll the week. Escape closes the details.
+In Add entry and Assign entry, Alt+Down in Description opens the recent
+descriptions for the project when available.
+
 The timer logs start and end times in Amsterdam and splits sessions that cross
 midnight. Time is recorded in whole minutes. If a clock change makes the elapsed
 time and wall-clock range disagree, the tracker logs the duration for that date.

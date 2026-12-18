@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -61,8 +62,8 @@ namespace SimplicateTracker
 
         protected static StackPanel Field(string title, Control field)
         {
-            AutomationProperties.SetName(field, title);
-            var caption = new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeight.SemiBold };
+            Accessibility.NameEditor(field, title);
+            var caption = new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
             ThemePalette.SetText(caption, "Muted");
             return new StackPanel
             {
@@ -71,15 +72,58 @@ namespace SimplicateTracker
             };
         }
 
+        protected void AddTimeFields(TextBox startTime, TextBox endTime, string hint = "24-hour time · End at 00:00 for midnight")
+        {
+            var times = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
+            var startField = Field("Start time", startTime);
+            var endField = Field("End time", endTime);
+            AutomationProperties.SetHelpText(startTime, hint);
+            AutomationProperties.SetHelpText(endTime, hint);
+            startField.Margin = new Thickness(0, 0, 12, 0);
+            Grid.SetColumn(endField, 1);
+            times.Children.Add(startField);
+            times.Children.Add(endField);
+            Fields.Children.Add(times);
+            Fields.Children.Add(new TextBlock { Text = hint, FontSize = 13, TextWrapping = TextWrapping.Wrap });
+            Opened += (_, _) => startTime.Focus(NavigationMethod.Tab);
+        }
+
         protected void SetBusy(bool busy)
         {
             Fields.IsEnabled = SaveButton.IsEnabled = cancel.IsEnabled = !busy;
         }
 
-        protected void SetMessage(string text, bool error = false)
+        protected void SetMessage(string text, bool error = false) => Accessibility.SetStatus(message, text, error);
+
+        protected void ShowError(Control field, string text)
         {
-            ThemePalette.SetText(message, error ? "Danger" : "Muted");
-            message.Text = text;
+            field.Focus(NavigationMethod.Tab);
+            SetMessage(text, true);
+        }
+
+        protected bool ReadTimeRange(TextBox startTime, TextBox endTime, out TimeSpan start, out TimeSpan end)
+        {
+            bool validStart = TryClock(startTime.Text?.Trim(), false, out start);
+            bool validEnd = TryClock(endTime.Text?.Trim(), true, out end);
+            if (!validStart || !validEnd)
+            {
+                ShowError(validStart ? endTime : startTime, "Enter both times in 24-hour format, such as 09:00 and 10:30.");
+                return false;
+            }
+            if (end <= start)
+            {
+                ShowError(endTime, "End time must be after start time on this date.");
+                return false;
+            }
+            return true;
+        }
+
+        internal static bool TryClock(string value, bool isEnd, out TimeSpan time)
+        {
+            DateTime parsed;
+            bool valid = DateTime.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed);
+            time = valid && isEnd && parsed.TimeOfDay == TimeSpan.Zero ? TimeSpan.FromDays(1) : parsed.TimeOfDay;
+            return valid;
         }
     }
 
@@ -145,7 +189,7 @@ namespace SimplicateTracker
 
             var lookup = new Button { Content = "Find employees", Margin = new Thickness(8, 0, 0, 0) };
             var employeeControls = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-            AutomationProperties.SetName(employee, "Simplicate employee");
+            Accessibility.NameEditor(employee, "Simplicate employee");
             Grid.SetColumn(lookup, 1);
             employeeControls.Children.Add(employee);
             employeeControls.Children.Add(lookup);
@@ -165,6 +209,7 @@ namespace SimplicateTracker
             Fields.Children.Add(new StackPanel { Children = { roundToFiveMinutes, startup } });
             SetMessage("Use your own Simplicate API key and secret.");
 
+            Opened += (_, _) => tenant.Focus(NavigationMethod.Tab);
             tenant.PropertyChanged += ConnectionChanged;
             key.PropertyChanged += ConnectionChanged;
             secret.PropertyChanged += ConnectionChanged;
@@ -202,12 +247,15 @@ namespace SimplicateTracker
 
         private async Task FindEmployeesAsync()
         {
+            if (!ReadConnection(out string host))
+                return;
+
             bool showResults;
             SetBusy(true);
             SetMessage("Looking up employees…");
             try
             {
-                using (var api = NewClient())
+                using (var api = new SimplicateApi(host, key.Text.Trim(), secret.Text.Trim()))
                 {
                     var employees = await api.GetEmployeesAsync();
                     employee.SelectedItem = null;
@@ -238,50 +286,60 @@ namespace SimplicateTracker
 
         private void Complete()
         {
+            if (!ReadConnection(out string host))
+                return;
+
+            var selected = employee.SelectedItem as Employee;
+            string input = (employee.Text ?? string.Empty).Trim();
+            if (selected == null || !string.Equals(selected.ToString(), input, StringComparison.Ordinal))
+                selected = employee.ItemsSource?.Cast<Employee>().FirstOrDefault(candidate =>
+                    string.Equals(candidate.Name, input, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(candidate.Id, input, StringComparison.Ordinal));
+
+            string id = selected == null ? input : selected.Id;
+            if (!id.StartsWith("employee:", StringComparison.Ordinal) || id.Length == 9 || id.Any(char.IsWhiteSpace))
+            {
+                ShowError(employee, "Select your employee or enter an ID starting with employee:.");
+                return;
+            }
+
+            if (dailyTarget.Value is not decimal hours || hours < 0.25m || hours > 24m || hours % 0.25m != 0)
+            {
+                ShowError(dailyTarget, "Choose a daily target of 15 minutes to 24 hours, in quarter-hour increments.");
+                return;
+            }
+
+            Settings = new ConnectionSettings
+            {
+                Tenant = host,
+                Key = key.Text.Trim(),
+                Secret = secret.Text.Trim(),
+                EmployeeId = id,
+                EmployeeName = selected == null ? string.Empty : selected.Name
+            };
+            Close(true);
+        }
+
+        private bool ReadConnection(out string host)
+        {
             try
             {
-                string host = SimplicateApi.NormalizeTenant(tenant.Text);
-                RequireCredentials();
-                var selected = employee.SelectedItem as Employee;
-                string input = (employee.Text ?? string.Empty).Trim();
-                if (selected == null || !string.Equals(selected.ToString(), input, StringComparison.Ordinal))
-                    selected = employee.ItemsSource?.Cast<Employee>().FirstOrDefault(candidate =>
-                        string.Equals(candidate.Name, input, StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(candidate.Id, input, StringComparison.Ordinal));
-
-                string id = selected == null ? input : selected.Id;
-                if (!id.StartsWith("employee:", StringComparison.Ordinal) || id.Length == 9 || id.Any(char.IsWhiteSpace))
-                    throw new InvalidOperationException("Select your employee or enter an ID starting with employee:.");
-
-                if (dailyTarget.Value is not decimal hours || hours < 0.25m || hours > 24m || hours % 0.25m != 0)
-                    throw new InvalidOperationException("Choose a daily target of 15 minutes to 24 hours, in quarter-hour increments.");
-
-                Settings = new ConnectionSettings
-                {
-                    Tenant = host,
-                    Key = key.Text.Trim(),
-                    Secret = secret.Text.Trim(),
-                    EmployeeId = id,
-                    EmployeeName = selected == null ? string.Empty : selected.Name
-                };
-                Close(true);
+                host = SimplicateApi.NormalizeTenant(tenant.Text);
             }
-            catch (Exception error)
+            catch (ArgumentException error)
             {
-                SetMessage(error.Message, true);
+                host = null;
+                ShowError(tenant, error.Message);
+                return false;
             }
-        }
 
-        private SimplicateApi NewClient()
-        {
-            RequireCredentials();
-            return new SimplicateApi(tenant.Text, key.Text.Trim(), secret.Text.Trim());
-        }
-
-        private void RequireCredentials()
-        {
-            if (!SimplicateApi.IsCredential(key.Text) || !SimplicateApi.IsCredential(secret.Text))
-                throw new InvalidOperationException("Enter the API key and secret without spaces or line breaks.");
+            bool validKey = SimplicateApi.IsCredential(key.Text);
+            if (!validKey || !SimplicateApi.IsCredential(secret.Text))
+            {
+                ShowError(validKey ? secret : key, "Enter the API key and secret without spaces or line breaks.");
+                return false;
+            }
+            return true;
         }
     }
 
@@ -306,21 +364,12 @@ namespace SimplicateTracker
             endTime.Text = originalEnd;
             note.Text = entry.Note ?? string.Empty;
 
-            var times = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*") };
-            var startField = Field("Start time", startTime);
-            var endField = Field("End time", endTime);
-            startField.Margin = new Thickness(0, 0, 12, 0);
-            Grid.SetColumn(endField, 1);
-            times.Children.Add(startField);
-            times.Children.Add(endField);
-
             Fields.Children.Add(new TextBlock
             {
                 Text = entry.WorkDate.ToString("ddd, d MMM yyyy") + "  ·  " + entry.ProjectName + "  ·  " + entry.TypeName,
                 TextWrapping = TextWrapping.Wrap
             });
-            Fields.Children.Add(times);
-            Fields.Children.Add(new TextBlock { Text = "24-hour time · End at 00:00 for midnight", FontSize = 13 });
+            AddTimeFields(startTime, endTime);
             Fields.Children.Add(Field("Description", note));
 
             SaveButton.Click += async (sender, args) =>
@@ -331,18 +380,8 @@ namespace SimplicateTracker
                 string enteredEnd = (endTime.Text ?? string.Empty).Trim();
                 if (enteredStart != originalStart || enteredEnd != originalEnd || entry.Minutes <= 0)
                 {
-                    TimeSpan startClock;
-                    TimeSpan endClock;
-                    if (!TryClock(enteredStart, false, out startClock) || !TryClock(enteredEnd, true, out endClock))
-                    {
-                        SetMessage("Enter both times in 24-hour format, such as 09:00 and 10:30.", true);
+                    if (!ReadTimeRange(startTime, endTime, out var startClock, out var endClock))
                         return;
-                    }
-                    if (endClock <= startClock)
-                    {
-                        SetMessage("End time must be after start time on this date.", true);
-                        return;
-                    }
                     start = entry.WorkDate.Date.Add(startClock);
                     end = entry.WorkDate.Date.Add(endClock);
                 }
@@ -373,14 +412,6 @@ namespace SimplicateTracker
                 return string.Empty;
 
             return timestamp.ToString("HH:mm", CultureInfo.InvariantCulture);
-        }
-
-        internal static bool TryClock(string value, bool isEnd, out TimeSpan time)
-        {
-            DateTime parsed;
-            bool valid = DateTime.TryParseExact(value, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed);
-            time = valid && isEnd && parsed.TimeOfDay == TimeSpan.Zero ? TimeSpan.FromDays(1) : parsed.TimeOfDay;
-            return valid;
         }
     }
 }

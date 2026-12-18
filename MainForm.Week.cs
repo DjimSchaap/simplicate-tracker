@@ -4,8 +4,12 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace SimplicateTracker
 {
@@ -18,6 +22,8 @@ namespace SimplicateTracker
         private bool ShowingWeek => overviewTabs.SelectedIndex == 1;
         private RunningTimer displayedTimer;
         private int displayedMinutes;
+        private string weekRange;
+        private string weekSummary;
 
         private static DateTime MondayOf(DateTime date) =>
             ISOWeek.ToDateTime(ISOWeek.GetYear(date), ISOWeek.GetWeekOfYear(date), DayOfWeek.Monday);
@@ -25,6 +31,7 @@ namespace SimplicateTracker
         private void InitializeWeek()
         {
             SetWeek(currentDay);
+            weekViewport.AddHandler(KeyDownEvent, ScrollWeek, RoutingStrategies.Tunnel);
             showWeekend.IsChecked = !state.HideWeekend;
             showWeekend.IsCheckedChanged += (_, _) => ToggleWeekend();
             overviewTabs.SelectionChanged += async (_, _) =>
@@ -47,6 +54,16 @@ namespace SimplicateTracker
             previousWeek.Click += async (_, _) => await SelectWeekAsync(weekStart.AddDays(-7));
             nextWeek.Click += async (_, _) => await SelectWeekAsync(weekStart.AddDays(7));
             thisWeek.Click += async (_, _) => await SelectWeekAsync(MondayOf(currentDay));
+        }
+
+        private void ScrollWeek(object sender, KeyEventArgs args)
+        {
+            if (args.KeyModifiers != KeyModifiers.None || args.Key is not (Key.PageUp or Key.PageDown))
+                return;
+
+            var step = weekScroll.Viewport.Height * (args.Key == Key.PageDown ? 1 : -1);
+            weekScroll.Offset = new Vector(0, weekScroll.Offset.Y + step);
+            args.Handled = true;
         }
 
         private void ToggleWeekend()
@@ -226,6 +243,7 @@ namespace SimplicateTracker
             if (liveTimer != null)
                 liveTimer.CalendarStartUtcTicks = null;
             int dayCount = state.HideWeekend ? 5 : 7;
+            weekBoard.MinWidth = 94 * dayCount;
             var lastDay = weekStart.AddDays(dayCount - 1);
             string startFormat = lastDay.Year == weekStart.Year ? "d MMM" : "d MMM yyyy";
             string range = weekStart.ToString(startFormat) + " – " + lastDay.ToString("d MMM yyyy");
@@ -267,13 +285,13 @@ namespace SimplicateTracker
                     activeMinutes += active.Minutes;
                     items.Add(WeekItem.From(active, date == currentDay ? "Running" : "In progress", date == currentDay));
                 }
-                string hint = date.ToString("dddd, d MMMM yyyy") + " · " + FormatMinutes(goal) + " target";
+                string savedLabel = loaded ? FormatMinutes(booked) + " saved" : "Saved total unavailable";
+                string hint = $"{date:dddd, d MMMM yyyy} · {savedLabel} · {FormatMinutes(goal)} target";
                 days.Add(new WeekDay(date, date.ToString("ddd d"), loaded ? FormatMinutes(booked) : "—",
                     hint, date == currentDay, date <= currentDay, items.OrderBy(item => item.Start).ToList()));
             }
 
-            weekHeaders.ItemsSource = days;
-            weekColumns.ItemsSource = days;
+            ShowWeekDays(days);
             weekEmpty.IsVisible = days.All(day => day.Entries.Count == 0);
             weekEmpty.Text = loaded ? "No time entries for these days." : overviewRead != null ? "Loading week…" :
                 api == null ? "Connect Simplicate in Settings to see weekly entries." : "Week unavailable. Choose Refresh to retry.";
@@ -282,8 +300,9 @@ namespace SimplicateTracker
                 summary += "   ·   " + FormatMinutes(pendingMinutes) + " pending";
             if (activeMinutes > 0)
                 summary += "   ·   " + FormatMinutes(activeMinutes) + " running";
-            weekTotal.Text = range + "    ·    " + summary;
-            ToolTip.SetTip(weekTotal, weekTotal.Text);
+            weekRange = range;
+            weekSummary = summary;
+            UpdateWeekSummary();
             weekProgress.IsVisible = loaded && target > 0;
             weekProgressLabel.IsVisible = loaded;
             weekProgress.Maximum = Math.Max(1, target);
@@ -292,6 +311,43 @@ namespace SimplicateTracker
             string source = usedFallback ? "Missing schedule data uses the daily target Monday to Friday." : "Simplicate schedule.";
             ToolTip.SetTip(weekProgress, source + " Saved hours include leave.");
             ToolTip.SetTip(weekProgressLabel, source);
+        }
+
+        private void ShowWeekDays(List<WeekDay> days)
+        {
+            // A live minute tick rebuilds the cards. Keep keyboard users on the same day or entry.
+            var focused = (FocusManager?.GetFocusedElement() as Button)?.DataContext;
+            weekHeaders.ItemsSource = days;
+            weekColumns.ItemsSource = days;
+            if (focused is not (WeekDay or WeekItem))
+                return;
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!ShowingWeek || FocusManager?.GetFocusedElement() != null)
+                    return;
+
+                var host = focused is WeekDay ? weekHeaders : weekColumns;
+                var match = host.GetVisualDescendants().OfType<Button>().FirstOrDefault(button =>
+                    (focused, button.DataContext) switch
+                    {
+                        (WeekDay before, WeekDay after) => before.Date == after.Date,
+                        (WeekItem before, WeekItem after) => before == after ||
+                            (before.IsRunning && after.IsRunning && before.Start == after.Start),
+                        _ => false
+                    });
+                match?.Focus(NavigationMethod.Tab);
+            }, DispatcherPriority.Loaded);
+        }
+
+        private void UpdateWeekSummary()
+        {
+            if (weekSummary == null)
+                return;
+            var full = weekRange + "    ·    " + weekSummary;
+            weekTotal.Text = narrow ? weekSummary : full;
+            ToolTip.SetTip(weekTotal, full);
+            AutomationProperties.SetName(weekTotal, full);
         }
 
         private sealed record WeekDay(DateTime Date, string Heading, string Total, string Hint, bool IsToday,
@@ -313,7 +369,7 @@ namespace SimplicateTracker
                 string duration = FormatMinutes(hour.Minutes);
                 if (status != null)
                     duration += " · " + status;
-                string detail = string.Join("\n", new[] { time + " · " + duration, project, hour.ServiceName, hour.TypeName, hour.Note }
+                string detail = string.Join("\n", new[] { hour.WorkDate.ToString("dddd, d MMMM yyyy"), time + " · " + duration, project, hour.ServiceName, hour.TypeName, hour.Note }
                     .Where(line => !string.IsNullOrWhiteSpace(line)).Distinct());
                 return new WeekItem(start ?? DateTime.MaxValue, time, project,
                     description == project ? null : description?.Replace("\r", "").Replace("\n", " "), duration, detail, running);

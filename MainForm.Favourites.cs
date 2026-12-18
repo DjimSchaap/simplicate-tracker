@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -11,6 +12,9 @@ namespace SimplicateTracker
 {
     internal sealed partial class MainForm
     {
+        private (ConnectionSettings Settings, ProjectBookingCatalog Catalog, List<FavouriteBooking> Saved, DateTime Date, bool CanStart) sidebarState;
+        private Button sidebarPin;
+
         private void InitializeFavourites()
         {
             var menu = new Flyout();
@@ -18,31 +22,70 @@ namespace SimplicateTracker
             favourites.Flyout = menu;
         }
 
+        private FavouriteBooking CurrentFavourite()
+        {
+            var project = SelectedProject();
+            var option = options.SelectedItem as BookingOption;
+            if (!IsAvailableBooking(project, option))
+                return null;
+
+            return new FavouriteBooking(new HourTypeChoice(state.Settings.Tenant, state.Settings.EmployeeId, project.Id,
+                option.ServiceId, option.TypeId), project.Name, option.ServiceName, option.TypeName, note.Text ?? string.Empty);
+        }
+
+        private void UpdatePinButton()
+        {
+            if (HasSidebar && sidebarPin != null)
+                UpdatePinButton(sidebarPin);
+        }
+
+        private void UpdatePinButton(Button pin)
+        {
+            var current = CurrentFavourite();
+            bool pinned = current != null && state.Favourites?.Any(item => item.Choice == current.Choice && item.Note == current.Note) == true;
+            pin.Content = current == null ? "Choose a project and hour type to pin" :
+                pinned ? "Current booking is pinned" : "+ Pin current booking";
+            pin.IsEnabled = current != null && !pinned;
+        }
+
+        private bool CanStartFavourite => state.ActiveTimer?.HasBooking != true || CanStop();
+
+        private void RefreshSidebar()
+        {
+            if (!HasSidebar)
+                return;
+            sidebarBookings.IsEnabled = api != null && !busy;
+            var key = (state.Settings, bookingCatalog, state.Favourites, currentDay, CanStartFavourite);
+            if (sidebarState != key || sidebarPin == null)
+            {
+                sidebarState = key;
+                sidebarPin = PopulateFavourites(sidebarBookings, null);
+            }
+            UpdatePinButton();
+        }
+
         private Control FavouriteList(Flyout menu)
         {
             var panel = new StackPanel { Width = 370, Spacing = 8 };
-            var project = SelectedProject();
-            var option = options.SelectedItem as BookingOption;
-            var saved = (state.Favourites ?? []).Where(item => item.Choice.Tenant == state.Settings.Tenant &&
-                item.Choice.EmployeeId == state.Settings.EmployeeId).ToList();
-            var current = IsAvailableBooking(project, option)
-                ? new FavouriteBooking(new HourTypeChoice(state.Settings.Tenant, state.Settings.EmployeeId, project.Id,
-                    option.ServiceId, option.TypeId), project.Name, option.ServiceName, option.TypeName, note.Text ?? string.Empty)
-                : null;
-            bool pinned = current != null && saved.Any(item => item.Choice == current.Choice && item.Note == current.Note);
-            var pin = new Button
-            {
-                Content = current == null ? "Choose a project and hour type to pin" :
-                    pinned ? "Current booking is pinned" : "+ Pin current booking",
-                IsEnabled = current != null && !pinned, HorizontalAlignment = HorizontalAlignment.Stretch
-            };
+            UpdatePinButton(PopulateFavourites(panel, menu));
+            return new ScrollViewer { Content = panel, MaxHeight = 394 };
+        }
+
+        private Button PopulateFavourites(StackPanel panel, Flyout menu)
+        {
+            panel.Children.Clear();
+            var pin = new Button { Classes = { "favourite" }, HorizontalAlignment = HorizontalAlignment.Stretch };
             pin.Click += async (_, _) =>
             {
-                menu.Hide();
-                await RunAsync(() => ChangeFavouriteAsync(current, true));
+                menu?.Hide();
+                var current = CurrentFavourite();
+                if (current != null)
+                    await RunAsync(() => ChangeFavouriteAsync(current, true));
             };
             panel.Children.Add(pin);
 
+            var saved = (state.Favourites ?? []).Where(item => state.Settings != null &&
+                item.Choice.Tenant == state.Settings.Tenant && item.Choice.EmployeeId == state.Settings.EmployeeId);
             var today = TrackerClock.Today(DateTimeOffset.UtcNow);
             foreach (var item in saved)
             {
@@ -61,22 +104,23 @@ namespace SimplicateTracker
                 {
                     Text = string.Join("  ·  ", new[] { item.ServiceName, item.TypeName, item.Note }
                         .Where(value => !string.IsNullOrWhiteSpace(value))),
-                    FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1
+                    FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1
                 };
                 ThemePalette.SetText(details, "Muted");
                 labels.Children.Add(details);
 
                 var start = new Button
                 {
+                    Classes = { "favourite" },
                     Content = labels, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                    IsEnabled = optionToday != null && (state.ActiveTimer == null || CanStop() || !state.ActiveTimer.HasBooking)
+                    IsEnabled = optionToday != null && CanStartFavourite
                 };
                 AutomationProperties.SetName(start, "Start " + item.ProjectName + " " + details.Text);
                 ToolTip.SetShowOnDisabled(start, true);
                 ToolTip.SetTip(start, optionToday == null ? "This booking is unavailable today." : details.Text);
                 start.Click += async (_, _) =>
                 {
-                    menu.Hide();
+                    menu?.Hide();
                     await RunAsync(() => UseFavouriteAsync(hour));
                 };
 
@@ -89,7 +133,7 @@ namespace SimplicateTracker
                 AutomationProperties.SetName(remove, "Unpin " + item.ProjectName + " " + details.Text);
                 remove.Click += async (_, _) =>
                 {
-                    menu.Hide();
+                    menu?.Hide();
                     await RunAsync(() => ChangeFavouriteAsync(item, false));
                 };
                 var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
@@ -98,7 +142,17 @@ namespace SimplicateTracker
                 row.Children.Add(remove);
                 panel.Children.Add(row);
             }
-            return new ScrollViewer { Content = panel, MaxHeight = 394 };
+            if (menu == null && panel.Children.Count == 1)
+            {
+                var hint = new TextBlock
+                {
+                    Text = "Pinned bookings let you reuse the project, hour type and description in one click.",
+                    TextWrapping = TextWrapping.Wrap, FontSize = 13
+                };
+                ThemePalette.SetText(hint, "Muted");
+                panel.Children.Add(hint);
+            }
+            return pin;
         }
 
         private Task UseFavouriteAsync(HourEntry hour)

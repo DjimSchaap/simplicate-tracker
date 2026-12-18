@@ -8,11 +8,11 @@
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="TrackerCanvas">#F5F5F5</SolidColorBrush>
           <SolidColorBrush x:Key="TrackerSurface">White</SolidColorBrush>
-          <SolidColorBrush x:Key="TrackerBorder">#D1D7E6</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerBorder">#CBD4E4</SolidColorBrush>
           <SolidColorBrush x:Key="TrackerText">#141414</SolidColorBrush>
           <SolidColorBrush x:Key="TrackerHeading">#001755</SolidColorBrush>
-          <SolidColorBrush x:Key="TrackerMuted">#6C7489</SolidColorBrush>
-          <SolidColorBrush x:Key="TrackerAccent">#006DCD</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerMuted">#5B657C</SolidColorBrush>
+          <SolidColorBrush x:Key="TrackerAccent">#0069C7</SolidColorBrush>
           <SolidColorBrush x:Key="TrackerTint">#E2F1FF</SolidColorBrush>
           <SolidColorBrush x:Key="TrackerDanger">#B71C1C</SolidColorBrush>
           <SolidColorBrush x:Key="TrackerClock">#001755</SolidColorBrush>

@@ -26,6 +26,7 @@ namespace SimplicateTracker
             trayCheckForUpdates.Click += async (_, _) =>
             {
                 RestoreWindow();
+                SetSimpleMode(false);
                 await CheckForUpdatesAsync(true);
             };
             trayInstallUpdate = new NativeMenuItem("Install update");
