@@ -35,10 +35,31 @@ namespace SimplicateTracker
 
         internal BookingDialog(DateTime date, ProjectBookingCatalog catalog, TrackerState state,
             PendingEntry initial, Func<HourEntry, Task> save, bool assigning = false)
-            : base(assigning ? "Assign time entry" : "Add time entry", 510, "Save entry")
+            : this(assigning ? initial.WorkDate : date, catalog, state,
+                initial == null ? null : TrackerSync.ToHourEntry(initial), save,
+                assigning ? "Assign time entry" : "Add time entry")
         {
-            var day = DateTime.SpecifyKind(assigning ? initial.WorkDate.Date : date.Date, DateTimeKind.Unspecified);
+        }
+
+        internal BookingDialog(HourEntry saved, ProjectBookingCatalog catalog, TrackerState state, Func<HourEntry, Task> save)
+            : this(saved.WorkDate, catalog, state, saved, save, "Correct time entry")
+        {
+        }
+
+        private BookingDialog(DateTime date, ProjectBookingCatalog catalog, TrackerState state,
+            HourEntry initial, Func<HourEntry, Task> save, string title)
+            : base(title, 510, initial?.Id == null ? "Save entry" : "Save changes")
+        {
+            bool editing = initial?.Id != null;
+            var day = DateTime.SpecifyKind(date.Date, DateTimeKind.Unspecified);
             var projects = catalog.Projects(day, day);
+            // Historical bookings may have closed since the original registration.
+            if (editing && !projects.Any(item => item.Id == initial.ProjectId))
+            {
+                string name = string.IsNullOrWhiteSpace(initial.ProjectName) ? initial.ProjectId : initial.ProjectName;
+                projects.Insert(0, new Project { Id = initial.ProjectId, Name = name });
+            }
+
             project.ItemFilter = (text, item) => string.IsNullOrEmpty(text) ||
                 text == project.SelectedItem?.ToString() || item.ToString().Contains(text, StringComparison.OrdinalIgnoreCase);
             project.ItemsSource = projects;
@@ -59,23 +80,36 @@ namespace SimplicateTracker
             {
                 var selected = project.SelectedItem as Project;
                 var available = selected == null ? [] : catalog.Options(selected.Id, day, day);
-                options.ItemsSource = available;
-                options.IsEnabled = available.Count > 0;
-                if (selected != null)
+                var seeded = available.FirstOrDefault(item => initial != null &&
+                    item.ProjectId == initial.ProjectId && item.ServiceId == initial.ServiceId && item.TypeId == initial.TypeId);
+                bool hasOptions = available.Count > 0;
+                if (editing && selected?.Id == initial.ProjectId && seeded == null)
                 {
-                    var seeded = available.FirstOrDefault(item => initial != null &&
-                        item.ProjectId == initial.ProjectId && item.ServiceId == initial.ServiceId && item.TypeId == initial.TypeId);
-                    options.SelectedItem = seeded ?? (available.Count == 1 ? available[0] : state.RememberedOption(selected.Id, available));
+                    seeded = new BookingOption
+                    {
+                        ProjectId = initial.ProjectId,
+                        ServiceId = initial.ServiceId,
+                        ServiceName = string.IsNullOrWhiteSpace(initial.ServiceName) ? initial.ServiceId : initial.ServiceName,
+                        TypeId = initial.TypeId,
+                        TypeName = string.IsNullOrWhiteSpace(initial.TypeName) ? initial.TypeId : initial.TypeName
+                    };
+                    available.Insert(0, seeded);
                 }
+                options.ItemsSource = available;
+                options.IsEnabled = hasOptions;
+                if (selected != null)
+                    options.SelectedItem = seeded ?? (available.Count == 1 ? available[0] : state.RememberedOption(selected.Id, available));
                 SetRecentDescriptions(state, selected);
             };
             options.IsEnabled = false;
             project.SelectedItem = projects.Count == 1 ? projects[0] : projects.FirstOrDefault(item => item.Id == initial?.ProjectId);
             note.Text = initial?.Note ?? string.Empty;
-            startTime.Text = EditDialog.DisplayTime(initial?.StartDate);
-            endTime.Text = EditDialog.DisplayTime(initial?.EndDate);
+            string originalStart = editing && !initial.IsTimeDefined ? string.Empty : EditDialog.DisplayTime(initial?.StartDate);
+            string originalEnd = editing && !initial.IsTimeDefined ? string.Empty : EditDialog.DisplayTime(initial?.EndDate);
+            startTime.Text = originalStart;
+            endTime.Text = originalEnd;
 
-            bool durationOnly = assigning && initial.Minutes > 0 && startTime.Text.Length == 0 && endTime.Text.Length == 0;
+            bool durationOnly = initial?.Minutes > 0 && originalStart.Length == 0 && originalEnd.Length == 0;
             Fields.Children.Add(new TextBlock { Text = day.ToString("dddd, d MMMM yyyy"), FontWeight = FontWeight.SemiBold });
             if (durationOnly)
                 AddTimeFields(startTime, endTime, $"Leave both times blank to keep the recorded {initial.Minutes} minutes.");
@@ -100,10 +134,12 @@ namespace SimplicateTracker
 
             SaveButton.Click += async (_, _) =>
             {
-                var entry = new HourEntry { WorkDate = day, Note = note.Text ?? string.Empty };
-                if (durationOnly && string.IsNullOrWhiteSpace(startTime.Text) && string.IsNullOrWhiteSpace(endTime.Text))
-                    entry.Minutes = initial.Minutes;
-                else if (!ReadTimes(entry))
+                var entry = editing ? initial.Copy() : new HourEntry { WorkDate = day, Minutes = initial?.Minutes ?? 0 };
+                entry.Note = note.Text ?? string.Empty;
+                // Preserve exact timestamps and duration when only the booking or note changed.
+                bool keepTimes = (editing || durationOnly) && entry.Minutes > 0 &&
+                    (startTime.Text ?? string.Empty).Trim() == originalStart && (endTime.Text ?? string.Empty).Trim() == originalEnd;
+                if (!keepTimes && !ReadTimes(entry))
                     return;
 
                 if (project.SelectedItem is not Project selected || selected.ToString() != project.Text)

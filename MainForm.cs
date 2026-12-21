@@ -944,33 +944,36 @@ namespace SimplicateTracker
             }
 
             HourEntry original = saved ?? TrackerSync.ToHourEntry(pending);
-            var dialog = new EditDialog(original, async (start, end, description) =>
+            async Task SaveEditAsync(HourEntry correction)
             {
-                const string timestamp = "yyyy-MM-dd HH:mm:ss";
-                var correction = new HourEntry
-                {
-                    Id = original.Id,
-                    WorkDate = original.WorkDate,
-                    Minutes = start.HasValue ? (int)(end.Value - start.Value).TotalMinutes : original.Minutes,
-                    Note = description,
-                    IsLeave = original.IsLeave,
-                    IsEditable = original.IsEditable,
-                    IsTimeDefined = original.IsTimeDefined || start.HasValue,
-                    StartDate = start.HasValue ? start.Value.ToString(timestamp, CultureInfo.InvariantCulture) : original.StartDate,
-                    EndDate = end.HasValue ? end.Value.ToString(timestamp, CultureInfo.InvariantCulture) : original.EndDate
-                };
-
                 if (pending != null)
                 {
                     EditPending(pending, correction);
                     return;
                 }
 
-                bool round = state.RoundToFiveMinutes && start.HasValue;
+                bool round = state.RoundToFiveMinutes && !SimplicateApi.SameCalendarRange(original, correction);
                 if (round)
                     correction = await RoundCorrectionAsync(correction);
                 await SaveCorrectionAsync(correction, saved, round);
-            });
+            }
+
+            TrackerDialog dialog = saved?.CanChangeBooking == true && bookingCatalog != null
+                ? new BookingDialog(saved, bookingCatalog, state, SaveEditAsync)
+                : new EditDialog(original, (start, end, description) =>
+                {
+                    var correction = original.Copy();
+                    correction.Note = description;
+                    if (start.HasValue)
+                    {
+                        const string timestamp = "yyyy-MM-dd HH:mm:ss";
+                        correction.IsTimeDefined = true;
+                        correction.StartDate = start.Value.ToString(timestamp, CultureInfo.InvariantCulture);
+                        correction.EndDate = end.Value.ToString(timestamp, CultureInfo.InvariantCulture);
+                        correction.Minutes = (int)(end.Value - start.Value).TotalMinutes;
+                    }
+                    return SaveEditAsync(correction);
+                });
             if (!await dialog.ShowDialog<bool>(this))
                 return;
 
@@ -1030,9 +1033,11 @@ namespace SimplicateTracker
             HourEntry confirmed = actual.FirstOrDefault(entry => entry.Id == correction.Id);
             bool durationChanged = correction.Minutes != original.Minutes;
             bool timesChanged = !SimplicateApi.SameCalendarRange(correction, original);
+            bool bookingChanged = !correction.SameBooking(original);
             string requestedNote = SimplicateApi.NormalizeNote(correction.Note);
             bool noteChanged = requestedNote != SimplicateApi.NormalizeNote(original.Note);
-            if (confirmed == null || ((durationChanged || timesChanged) && confirmed.Minutes != correction.Minutes) ||
+            if (confirmed == null || (bookingChanged && !confirmed.SameBooking(correction)) ||
+                ((durationChanged || timesChanged) && confirmed.Minutes != correction.Minutes) ||
                 (timesChanged && !SimplicateApi.SameCalendarRange(confirmed, correction)) ||
                 (noteChanged && SimplicateApi.NormalizeNote(confirmed.Note) != requestedNote))
                 throw new InvalidOperationException("The correction could not be confirmed. Refresh the entry before trying again.");

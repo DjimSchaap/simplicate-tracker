@@ -238,27 +238,11 @@ namespace SimplicateTracker
 
         private static HourEntry CopyWithRange(Range range)
         {
-            HourEntry original = range.Entry;
-            return new HourEntry
-            {
-                Id = original.Id,
-                ProjectId = original.ProjectId,
-                ProjectName = original.ProjectName,
-                ServiceId = original.ServiceId,
-                ServiceName = original.ServiceName,
-                TypeId = original.TypeId,
-                TypeName = original.TypeName,
-                Note = original.Note,
-                Source = original.Source,
-                WorkDate = original.WorkDate,
-                Minutes = (int)(range.End - range.Start).TotalMinutes,
-                IsEditable = original.IsEditable,
-                IsLeave = original.IsLeave,
-                EditReason = original.EditReason,
-                IsTimeDefined = original.IsTimeDefined,
-                StartDate = range.Start.ToString(ClockFormat, Invariant),
-                EndDate = range.End.ToString(ClockFormat, Invariant)
-            };
+            var entry = range.Entry.Copy();
+            entry.Minutes = (int)(range.End - range.Start).TotalMinutes;
+            entry.StartDate = range.Start.ToString(ClockFormat, Invariant);
+            entry.EndDate = range.End.ToString(ClockFormat, Invariant);
+            return entry;
         }
 
         private sealed class Range

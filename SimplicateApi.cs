@@ -62,12 +62,20 @@ namespace SimplicateTracker
         public DateTime WorkDate { get; set; }
         public int Minutes { get; set; }
         public bool IsLeave { get; set; }
+        public bool IsAbsence { get; set; }
         public bool IsEditable { get; set; }
         public bool IsDeletable { get; set; }
         public string EditReason { get; set; }
         public bool IsTimeDefined { get; set; }
         public string StartDate { get; set; }
         public string EndDate { get; set; }
+
+        internal bool CanChangeBooking => IsEditable && !IsLeave && !IsAbsence;
+
+        internal bool SameBooking(HourEntry other) =>
+            ProjectId == other.ProjectId && ServiceId == other.ServiceId && TypeId == other.TypeId;
+
+        internal HourEntry Copy() => (HourEntry)MemberwiseClone();
     }
 
     public sealed class SimplicateApiException : Exception
@@ -230,6 +238,7 @@ namespace SimplicateTracker
                     WorkDate = actualDate,
                     Minutes = Minutes(row),
                     IsLeave = isLeave,
+                    IsAbsence = isAbsence,
                     IsEditable = isEditable,
                     IsDeletable = isProjectHour && !isLeave && !isAbsence && !Flag(row, "locked") &&
                         Flag(Object(row, "is_deletable"), "value"),
@@ -281,6 +290,22 @@ namespace SimplicateTracker
             }
 
             var changes = new Dictionary<string, object>();
+            // The project, service and hour type form one selection. Time-only corrections can omit all three.
+            bool hasBooking = entry.ProjectId != null || entry.ServiceId != null || entry.TypeId != null;
+            if (hasBooking && !entry.SameBooking(current) && (original == null || !entry.SameBooking(original)))
+            {
+                if (!current.CanChangeBooking || original?.CanChangeBooking == false)
+                    throw new SimplicateApiException("The booking on this entry cannot be changed.", 0, false);
+                if (original != null && !current.SameBooking(original))
+                    throw EditedElsewhere();
+                RequireId(entry.ProjectId, "Select a Simplicate project.");
+                RequireId(entry.ServiceId, "Select a Simplicate project service.");
+                RequireId(entry.TypeId, "Select a Simplicate hour type.");
+                changes.Add("project_id", entry.ProjectId);
+                changes.Add("projectservice_id", entry.ServiceId);
+                changes.Add("type_id", entry.TypeId);
+            }
+
             string requestedNote = NormalizeNote(entry.Note);
             string currentNote = NormalizeNote(current.Note);
             if (requestedNote != currentNote && (original == null || requestedNote != NormalizeNote(original.Note)))
@@ -341,8 +366,7 @@ namespace SimplicateTracker
             if (!original.IsDeletable || current == null || !current.IsDeletable)
                 throw new SimplicateApiException("This time entry is no longer available for deletion. Refresh the overview.", 0, false);
 
-            if (current.ProjectId != original.ProjectId || current.ServiceId != original.ServiceId ||
-                current.TypeId != original.TypeId || current.Minutes != original.Minutes ||
+            if (!current.SameBooking(original) || current.Minutes != original.Minutes ||
                 !SameCalendarRange(current, original) || NormalizeNote(current.Note) != NormalizeNote(original.Note))
                 throw EditedElsewhere();
 

@@ -47,9 +47,12 @@ SIMPLICATE TIME TRACKER
    The progress bar compares saved hours, including leave, with your schedule.
    Pending time and the running timer appear separately. If the schedule lacks
    daily hours, the tracker uses the daily target in Settings (8 hours by default).
-   Select an entry and choose Edit entry to correct its start time,
-   end time, or description. Enter both times in 24-hour HH:mm format. Use 00:00 to
-   end at midnight. The tracker calculates the duration. Locked entries stay locked.
+   Choose Edit entry on a saved booking to change its project, service and hour
+   type, description or times. Pick a service and hour type for the new project.
+   The choices apply to the original work date. Choose Save changes to update
+   the same entry in Simplicate. Unchanged times stay intact even with rounding on.
+   Use 24-hour HH:mm times and enter 00:00 to end at midnight. The tracker
+   calculates the duration. Locked entries stay locked.
    Where Simplicate permits deletion, select a saved entry and choose Delete
    entry. Confirming removes that registration from Simplicate. Discard local
    entry only removes the pending copy on this device.
